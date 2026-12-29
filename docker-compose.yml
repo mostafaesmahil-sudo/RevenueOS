@@ -1,0 +1,24 @@
+# NOT TESTED YET: Docker is not installed on the development computer.
+# Before the first start, put a password in a file named .env:   DB_PASSWORD=...
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the .env file}
+    volumes: ["data:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 12
+  app:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      REVENUEOS_ADMIN_PASSWORD: ${DB_PASSWORD}
+    volumes: ["config:/config"]
+    ports: ["127.0.0.1:5720:5720"]
+volumes:
+  data:
+  config:

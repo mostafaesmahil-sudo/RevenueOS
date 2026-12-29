@@ -1,0 +1,2345 @@
+[
+ {
+  "id": "S01",
+  "group": "Sale by sale",
+  "title": "Same reference and amount",
+  "covers": "Exact transaction match",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700001",
+     "amount": "120.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700001",
+     "gross": "120.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "120.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R1",
+     "type": "one to one",
+     "left": {
+      "P1": "120.00"
+     },
+     "right": {
+      "V1": "120.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "Everything agrees and there is one candidate."
+ },
+ {
+  "id": "S02",
+  "group": "Sale by sale",
+  "title": "The same reference written in two ways",
+  "covers": "Exact transaction match",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "000700002 ",
+     "amount": "45.50",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700002",
+     "gross": "45.50",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "45.50",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R1",
+     "type": "one to one",
+     "left": {
+      "P1": "45.50"
+     },
+     "right": {
+      "V1": "45.50"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "Leading zeros and spaces are removed before comparing. The original text is kept."
+ },
+ {
+  "id": "S03",
+  "group": "Sale by sale",
+  "title": "Sale near midnight, recorded the next day by the provider",
+  "covers": "Timing differences",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700003",
+     "amount": "80.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-03",
+     "ref": "700003",
+     "gross": "80.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "80.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R1",
+     "type": "one to one",
+     "left": {
+      "P1": "80.00"
+     },
+     "right": {
+      "V1": "80.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "One day apart is inside the date limit of the rule."
+ },
+ {
+  "id": "S04",
+  "group": "Sale by sale",
+  "title": "Same reference, different amount",
+  "covers": "No match on reference only",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700004",
+     "amount": "100.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700004",
+     "gross": "90.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "90.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "100.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "V1",
+     "amount": "90.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "Amount differs by 10.00 between P1 and V1"
+   ]
+  },
+  "why": "The pair is shown together for review. It is not matched, and the 10.00 is visible."
+ },
+ {
+  "id": "S05",
+  "group": "Sale by sale",
+  "title": "Same reference and amount, 200 days apart",
+  "covers": "No match on reference only",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700005",
+     "amount": "33.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-09-18",
+     "ref": "700005",
+     "gross": "33.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "33.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "33.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "V1",
+     "amount": "33.00",
+     "cls": "no file for these days"
+    }
+   ],
+   "exceptions": [
+    "P1 not found at the provider",
+    "V1 is for a time that the sales file does not hold"
+   ]
+  },
+  "why": "Providers reuse references. The date limit stops a false match. The sales file ends long before V1, so V1 is no difference yet."
+ },
+ {
+  "id": "S06",
+  "group": "Sale by sale",
+  "title": "Same reference and amount, different currency",
+  "covers": "Foreign currency transactions",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700006",
+     "amount": "100.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700006",
+     "gross": "100.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "100.00",
+     "terminal": "T1",
+     "currency": "USD",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "100.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "V1",
+     "amount": "100.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "Currency differs: P1 is SAR, V1 is USD"
+   ]
+  },
+  "why": "100 SAR is not 100 USD."
+ },
+ {
+  "id": "S07",
+  "group": "Sale by sale",
+  "title": "Repeated reference, separated by the terminal",
+  "covers": "Duplicate references",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700007",
+     "amount": "60.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    },
+    {
+     "id": "P2",
+     "date": "2026-03-02",
+     "ref": "700007",
+     "amount": "60.00",
+     "terminal": "T2",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700007",
+     "gross": "60.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "60.00",
+     "terminal": "T2",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V2",
+     "date": "2026-03-02",
+     "ref": "700007",
+     "gross": "60.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "60.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R2",
+     "type": "one to one",
+     "left": {
+      "P1": "60.00"
+     },
+     "right": {
+      "V2": "60.00"
+     },
+     "final": true
+    },
+    {
+     "step": 1,
+     "rule": "R2",
+     "type": "one to one",
+     "left": {
+      "P2": "60.00"
+     },
+     "right": {
+      "V1": "60.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "The terminal leaves one candidate for each sale."
+ },
+ {
+  "id": "S08",
+  "group": "Sale by sale",
+  "title": "Repeated reference that nothing separates",
+  "covers": "Duplicate references",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700008",
+     "amount": "60.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    },
+    {
+     "id": "P2",
+     "date": "2026-03-02",
+     "ref": "700008",
+     "amount": "60.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700008",
+     "gross": "60.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "60.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "60.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "P2",
+     "amount": "60.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "V1",
+     "amount": "60.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "P1 and P2 both fit V1: a person decides which one"
+   ]
+  },
+  "why": "Two sales and one provider record. The engine does not choose."
+ },
+ {
+  "id": "S09",
+  "group": "Sale by sale",
+  "title": "Sale missing at the provider",
+  "covers": "Missing transaction",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700009",
+     "amount": "210.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "210.00",
+     "cls": "potential leakage"
+    }
+   ],
+   "exceptions": [
+    "P1 not found at the provider"
+   ]
+  },
+  "why": "The money may never have been collected."
+ },
+ {
+  "id": "S10",
+  "group": "Sale by sale",
+  "title": "Provider record missing in POS",
+  "covers": "Missing transaction",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700010",
+     "gross": "75.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "75.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "V1",
+     "amount": "75.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "V1 not found in POS"
+   ]
+  },
+  "why": "The customer paid, but POS has no sale."
+ },
+ {
+  "id": "S11",
+  "group": "Sale by sale",
+  "title": "No reference, one possible match",
+  "covers": "Suggestion only",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "",
+     "amount": "91.25",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700011",
+     "gross": "91.25",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "91.25",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R8",
+     "type": "one to one",
+     "left": {
+      "P1": "91.25"
+     },
+     "right": {
+      "V1": "91.25"
+     },
+     "final": false
+    }
+   ]
+  },
+  "why": "It looks right, but a person must accept it."
+ },
+ {
+  "id": "S12",
+  "group": "Sale by sale",
+  "title": "No reference, two possible matches",
+  "covers": "Suggestion only",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "",
+     "amount": "20.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700012",
+     "gross": "20.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "20.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V2",
+     "date": "2026-03-02",
+     "ref": "700013",
+     "gross": "20.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "20.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "20.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "V1",
+     "amount": "20.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 1,
+     "id": "V2",
+     "amount": "20.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "P1 has no reference and more than one candidate"
+   ]
+  },
+  "why": "Two equal candidates are no proof, so nothing is suggested."
+ },
+ {
+  "id": "S13",
+  "group": "Sale by sale",
+  "title": "Customer charged twice at the provider",
+  "covers": "Duplicate payment",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02 14:02",
+     "ref": "700014",
+     "amount": "55.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02 14:02",
+     "ref": "700014",
+     "gross": "55.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "55.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V2",
+     "date": "2026-03-02 14:05",
+     "ref": "700014",
+     "gross": "55.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "55.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R2",
+     "type": "one to one",
+     "left": {
+      "P1": "55.00"
+     },
+     "right": {
+      "V1": "55.00"
+     },
+     "final": true
+    }
+   ],
+   "open": [
+    {
+     "step": 1,
+     "id": "V2",
+     "amount": "55.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "V2 may be a duplicate charge of V1"
+   ]
+  },
+  "why": "The two provider records differ in their own ID and time. The one closest in time to the sale is matched, and the other is a possible duplicate."
+ },
+ {
+  "id": "S14",
+  "group": "Refunds and reversals",
+  "title": "Sale and refund with the same reference",
+  "covers": "Refunds",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700015",
+     "amount": "150.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    },
+    {
+     "id": "P2",
+     "date": "2026-03-03",
+     "ref": "700015",
+     "amount": "-150.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ],
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700015",
+     "gross": "150.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "150.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V2",
+     "date": "2026-03-03",
+     "ref": "700015",
+     "gross": "-150.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "-150.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R1",
+     "type": "one to one",
+     "left": {
+      "P1": "150.00"
+     },
+     "right": {
+      "V1": "150.00"
+     },
+     "final": true
+    },
+    {
+     "step": 1,
+     "rule": "R1",
+     "type": "one to one",
+     "left": {
+      "P2": "-150.00"
+     },
+     "right": {
+      "V2": "-150.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "A sale is matched only with a sale, and a refund only with a refund."
+ },
+ {
+  "id": "S15",
+  "group": "Refunds and reversals",
+  "title": "Refund given in POS, not sent by the provider",
+  "covers": "Refunds",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700016",
+     "amount": "-40.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 1,
+     "id": "P1",
+     "amount": "-40.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "Refund P1 not found at the provider"
+   ]
+  },
+  "why": "The customer has not been paid back."
+ },
+ {
+  "id": "S16",
+  "group": "Refunds and reversals",
+  "title": "Sale cancelled in POS before it was sent",
+  "covers": "Reversals",
+  "given": {
+   "pos": [
+    {
+     "id": "P1",
+     "date": "2026-03-02",
+     "ref": "700017",
+     "amount": "35.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    },
+    {
+     "id": "P2",
+     "date": "2026-03-02",
+     "ref": "700017",
+     "amount": "-35.00",
+     "terminal": "T1",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 1,
+     "rule": "R9",
+     "type": "reversal",
+     "left": {
+      "P1": "35.00",
+      "P2": "-35.00"
+     },
+     "right": {},
+     "final": true
+    }
+   ]
+  },
+  "why": "Same reference, terminal and amount with the opposite sign. The pair closes itself and never reaches the provider."
+ },
+ {
+  "id": "S17",
+  "group": "Refunds and reversals",
+  "title": "Refunds larger than sales on one day",
+  "covers": "Refunds",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "-80.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "-80.00",
+     "batch": "",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "-80.00",
+     "text": "CARD SETTLEMENT",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R3",
+     "type": "one to one",
+     "left": {
+      "G1": "-80.00"
+     },
+     "right": {
+      "B1": "-80.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "The settlement is negative, so the bank takes money. It matches a debit."
+ },
+ {
+  "id": "S18",
+  "group": "Settlement to bank",
+  "title": "Three sales in one net deposit",
+  "covers": "Many-to-one, aggregated settlement",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-02",
+     "ref": "700020",
+     "gross": "100.00",
+     "fee": "1.00",
+     "vat": "0.15",
+     "net": "98.85",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V2",
+     "date": "2026-03-02",
+     "ref": "700021",
+     "gross": "200.00",
+     "fee": "2.00",
+     "vat": "0.30",
+     "net": "197.70",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V3",
+     "date": "2026-03-02",
+     "ref": "700022",
+     "gross": "50.00",
+     "fee": "0.50",
+     "vat": "0.08",
+     "net": "49.42",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "350.00",
+     "fee": "3.50",
+     "vat": "0.53",
+     "net": "345.97",
+     "batch": "4401",
+     "currency": "SAR",
+     "members": [
+      "V1",
+      "V2",
+      "V3"
+     ]
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "345.97",
+     "text": "CARD SETTLEMENT BATCH 4401",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R3",
+     "type": "one to one",
+     "left": {
+      "G1": "345.97"
+     },
+     "right": {
+      "B1": "345.97"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "Gross, fee and VAT each add up on their own. Only net is compared with the bank."
+ },
+ {
+  "id": "S19",
+  "group": "Settlement to bank",
+  "title": "One settlement paid in four credits",
+  "covers": "One-to-many",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "1000.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "1000.00",
+     "batch": "4402",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "400.00",
+     "text": "BATCH 4402",
+     "currency": "SAR"
+    },
+    {
+     "id": "B2",
+     "date": "2026-03-03",
+     "amount": "300.00",
+     "text": "BATCH 4402",
+     "currency": "SAR"
+    },
+    {
+     "id": "B3",
+     "date": "2026-03-03",
+     "amount": "200.00",
+     "text": "BATCH 4402",
+     "currency": "SAR"
+    },
+    {
+     "id": "B4",
+     "date": "2026-03-03",
+     "amount": "100.00",
+     "text": "BATCH 4402",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R5",
+     "type": "one to many",
+     "left": {
+      "G1": "1000.00"
+     },
+     "right": {
+      "B1": "400.00",
+      "B2": "300.00",
+      "B3": "200.00",
+      "B4": "100.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "All four lines quote batch 4402, and together they equal the settlement."
+ },
+ {
+  "id": "S20",
+  "group": "Settlement to bank",
+  "title": "Only part of a settlement has arrived",
+  "covers": "Partial settlement",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "1000.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "1000.00",
+     "batch": "4403",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "600.00",
+     "text": "BATCH 4403 PART 1",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R5",
+     "type": "partial",
+     "left": {
+      "G1": "600.00"
+     },
+     "right": {
+      "B1": "600.00"
+     },
+     "final": true
+    }
+   ],
+   "open": [
+    {
+     "step": 3,
+     "id": "G1",
+     "amount": "400.00",
+     "cls": "timing difference"
+    }
+   ],
+   "exceptions": [
+    "400.00 of G1 is outstanding"
+   ]
+  },
+  "why": "The 600 is matched, and 400 stays open with its own age. It becomes potential leakage only when it is overdue."
+ },
+ {
+  "id": "S21",
+  "group": "Settlement to bank",
+  "title": "Two settlements in one credit, with no shared number",
+  "covers": "Many-to-one",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "387.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "387.00",
+     "batch": "",
+     "currency": "SAR"
+    },
+    {
+     "id": "G2",
+     "due": "2026-03-04",
+     "gross": "411.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "411.00",
+     "batch": "",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-04",
+     "amount": "798.00",
+     "text": "CARD SETTLEMENT",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R6",
+     "type": "many to one",
+     "left": {
+      "G1": "387.00",
+      "G2": "411.00"
+     },
+     "right": {
+      "B1": "798.00"
+     },
+     "final": false
+    }
+   ]
+  },
+  "why": "The amounts add up in only one way, but that is not proof. It is suggested."
+ },
+ {
+  "id": "S22",
+  "group": "Settlement to bank",
+  "title": "Two combinations give the same total",
+  "covers": "No false aggregation",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "100.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "100.00",
+     "batch": "",
+     "currency": "SAR"
+    },
+    {
+     "id": "G2",
+     "due": "2026-03-03",
+     "gross": "200.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "200.00",
+     "batch": "",
+     "currency": "SAR"
+    },
+    {
+     "id": "G3",
+     "due": "2026-03-03",
+     "gross": "120.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "120.00",
+     "batch": "",
+     "currency": "SAR"
+    },
+    {
+     "id": "G4",
+     "due": "2026-03-03",
+     "gross": "180.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "180.00",
+     "batch": "",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "300.00",
+     "text": "CARD SETTLEMENT",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 3,
+     "id": "G1",
+     "amount": "100.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 3,
+     "id": "G2",
+     "amount": "200.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 3,
+     "id": "G3",
+     "amount": "120.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 3,
+     "id": "G4",
+     "amount": "180.00",
+     "cls": "unresolved variance"
+    },
+    {
+     "step": 3,
+     "id": "B1",
+     "amount": "300.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "B1 fits more than one group of settlements"
+   ]
+  },
+  "why": "100 + 200 and 120 + 180 both make 300. Nothing is suggested."
+ },
+ {
+  "id": "S23",
+  "group": "Settlement to bank",
+  "title": "The bank paid less than the settlement",
+  "covers": "Under-settlement",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "493.60",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "493.60",
+     "batch": "4404",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "476.25",
+     "text": "BATCH 4404",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R5",
+     "type": "partial",
+     "left": {
+      "G1": "476.25"
+     },
+     "right": {
+      "B1": "476.25"
+     },
+     "final": true
+    }
+   ],
+   "open": [
+    {
+     "step": 3,
+     "id": "G1",
+     "amount": "17.35",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "G1 was paid 17.35 short"
+   ]
+  },
+  "why": "The batch number proves the pair. The 17.35 is reported, not absorbed."
+ },
+ {
+  "id": "S24",
+  "group": "Settlement to bank",
+  "title": "Equal amount, but the line names another machine",
+  "covers": "No false match",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "250.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "250.00",
+     "batch": "4405",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "250.00",
+     "text": "TERMINAL T9 BATCH 7788",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 3,
+     "id": "G1",
+     "amount": "250.00",
+     "cls": "timing difference"
+    },
+    {
+     "step": 3,
+     "id": "B1",
+     "amount": "250.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "B1 names a terminal and batch with no settlement file"
+   ]
+  },
+  "why": "The bank text quotes terminal T9, so this credit belongs to something else."
+ },
+ {
+  "id": "S25",
+  "group": "Settlement to bank",
+  "title": "Card deposit with no provider file",
+  "covers": "Unidentified deposit",
+  "given": {
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "640.00",
+     "text": "CARD SETTLEMENT",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 3,
+     "id": "B1",
+     "amount": "640.00",
+     "cls": "unresolved variance"
+    }
+   ],
+   "exceptions": [
+    "B1 is a card deposit without provider detail"
+   ]
+  },
+  "why": "The money arrived, but nothing explains it."
+ },
+ {
+  "id": "S26",
+  "group": "Fees",
+  "title": "Percentage fee",
+  "covers": "Variable fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "12.35",
+     "fee": "0.07",
+     "vat": "0.01",
+     "net": "12.27",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "mada"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "0.6",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "12.35",
+     "rule": "1",
+     "expected": "0.07",
+     "actual": "0.07",
+     "vat_expected": "0.01",
+     "vat_actual": "0.01",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "0.6% of 12.35 is 0.0741, rounded to 0.07."
+ },
+ {
+  "id": "S27",
+  "group": "Fees",
+  "title": "Fixed fee",
+  "covers": "Fixed fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "50.00",
+     "fee": "1.00",
+     "vat": "0.15",
+     "net": "48.85",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "0",
+     "fixed": "1.00",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "50.00",
+     "rule": "1",
+     "expected": "1.00",
+     "actual": "1.00",
+     "vat_expected": "0.15",
+     "vat_actual": "0.15",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "The amount of the sale does not matter."
+ },
+ {
+  "id": "S28",
+  "group": "Fees",
+  "title": "Percentage plus fixed amount",
+  "covers": "Hybrid fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "200.00",
+     "fee": "5.00",
+     "vat": "0.75",
+     "net": "194.25",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "2",
+     "fixed": "1.00",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "200.00",
+     "rule": "1",
+     "expected": "5.00",
+     "actual": "5.00",
+     "vat_expected": "0.75",
+     "vat_actual": "0.75",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "2% of 200 is 4.00, plus 1.00. Today's app would wrongly report this as an overcharge."
+ },
+ {
+  "id": "S29",
+  "group": "Fees",
+  "title": "Minimum fee",
+  "covers": "Minimum and maximum fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "10.00",
+     "fee": "0.50",
+     "vat": "0.08",
+     "net": "9.42",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "1",
+     "fixed": "0",
+     "minimum": "0.50",
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "10.00",
+     "rule": "1",
+     "expected": "0.50",
+     "actual": "0.50",
+     "vat_expected": "0.08",
+     "vat_actual": "0.08",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "1% of 10 is 0.10, raised to the minimum of 0.50."
+ },
+ {
+  "id": "S30",
+  "group": "Fees",
+  "title": "Maximum fee",
+  "covers": "Minimum and maximum fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "5000.00",
+     "fee": "20.00",
+     "vat": "3.00",
+     "net": "4977.00",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "0.8",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": "20.00",
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "5000.00",
+     "rule": "1",
+     "expected": "20.00",
+     "actual": "20.00",
+     "vat_expected": "3.00",
+     "vat_actual": "3.00",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "0.8% of 5,000 is 40, limited to 20."
+ },
+ {
+  "id": "S31",
+  "group": "Fees",
+  "title": "Right fee, wrong VAT",
+  "covers": "VAT on fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "200.00",
+     "fee": "4.00",
+     "vat": "0.80",
+     "net": "195.20",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "2",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "200.00",
+     "rule": "1",
+     "expected": "4.00",
+     "actual": "4.00",
+     "vat_expected": "0.60",
+     "vat_actual": "0.80",
+     "cls": "VAT difference"
+    }
+   ],
+   "exceptions": [
+    "VAT on the fee of V1 is 0.20 higher than expected"
+   ]
+  },
+  "why": "The fee has no variance. The VAT difference of 0.20 is reported on its own."
+ },
+ {
+  "id": "S32",
+  "group": "Fees",
+  "title": "Charged more than the contract",
+  "covers": "Fee overcharges",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "1000.00",
+     "fee": "25.00",
+     "vat": "3.75",
+     "net": "971.25",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "2",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "1000.00",
+     "rule": "1",
+     "expected": "20.00",
+     "actual": "25.00",
+     "vat_expected": "3.00",
+     "vat_actual": "3.75",
+     "cls": "proposed overcharge"
+    }
+   ],
+   "exceptions": [
+    "Fee of V1 is 5.00 above the contract"
+   ]
+  },
+  "why": "The engine proposes an overcharge. It is confirmed only after a second person approves it with evidence."
+ },
+ {
+  "id": "S33",
+  "group": "Fees",
+  "title": "Charged less than the contract",
+  "covers": "Fee variance",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "1000.00",
+     "fee": "15.00",
+     "vat": "2.25",
+     "net": "982.75",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "2",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "1000.00",
+     "rule": "1",
+     "expected": "20.00",
+     "actual": "15.00",
+     "vat_expected": "3.00",
+     "vat_actual": "2.25",
+     "cls": "undercharge"
+    }
+   ],
+   "exceptions": [
+    "Fee of V1 is 5.00 below the contract"
+   ]
+  },
+  "why": "Also reported, because the provider may correct it later."
+ },
+ {
+  "id": "S34",
+  "group": "Fees",
+  "title": "No contract entered",
+  "covers": "Estimated fees",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "300.00",
+     "fee": "6.00",
+     "vat": "0.90",
+     "net": "293.10",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "300.00",
+     "rule": null,
+     "expected": null,
+     "actual": "6.00",
+     "vat_expected": null,
+     "vat_actual": "0.90",
+     "cls": "cannot assess"
+    }
+   ],
+   "exceptions": [
+    "No contract covers V1"
+   ]
+  },
+  "why": "The actual fee is shown. No variance can be claimed."
+ },
+ {
+  "id": "S35",
+  "group": "Fees",
+  "title": "The rate changes in the middle of the month",
+  "covers": "Contract versions",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-15",
+     "ref": "1",
+     "gross": "100.00",
+     "fee": "2.00",
+     "vat": "0.30",
+     "net": "97.70",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    },
+    {
+     "id": "V2",
+     "date": "2026-03-16",
+     "ref": "2",
+     "gross": "100.00",
+     "fee": "1.80",
+     "vat": "0.27",
+     "net": "97.93",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "2",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": "2026-03-15",
+     "applies": "sale"
+    },
+    {
+     "rule": "2",
+     "rate": "1.8",
+     "fixed": "0",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-03-16",
+     "valid_to": null,
+     "applies": "sale"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "100.00",
+     "rule": "1",
+     "expected": "2.00",
+     "actual": "2.00",
+     "vat_expected": "0.30",
+     "vat_actual": "0.30",
+     "cls": "as agreed"
+    },
+    {
+     "id": "V2",
+     "basis": "100.00",
+     "rule": "2",
+     "expected": "1.80",
+     "actual": "1.80",
+     "vat_expected": "0.27",
+     "vat_actual": "0.27",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "Each sale uses the contract valid on its own date."
+ },
+ {
+  "id": "S36",
+  "group": "Fees",
+  "title": "Bank pays gross and takes the fee on another line",
+  "covers": "Fees by settlement",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "1000.00",
+     "fee": "6.00",
+     "vat": "0.90",
+     "net": "993.10",
+     "batch": "4406",
+     "currency": "SAR"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "1000.00",
+     "text": "BATCH 4406",
+     "currency": "SAR"
+    },
+    {
+     "id": "B2",
+     "date": "2026-03-03",
+     "amount": "-6.90",
+     "text": "BATCH 4406 COMMISSION",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R4",
+     "type": "one to many",
+     "left": {
+      "G1": "993.10"
+     },
+     "right": {
+      "B1": "1000.00",
+      "B2": "-6.90"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "The credit is matched with gross. The debit is matched with fee plus VAT, stored as two amounts."
+ },
+ {
+  "id": "S37",
+  "group": "Fees",
+  "title": "Monthly service fee",
+  "covers": "Monthly service fee",
+  "given": {
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-31",
+     "amount": "-115.00",
+     "text": "POS MONTHLY SERVICE FEE",
+     "currency": "SAR"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "0",
+     "fixed": "100.00",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "month"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "B1",
+     "basis": null,
+     "rule": "1",
+     "expected": "100.00",
+     "actual": "100.00",
+     "vat_expected": "15.00",
+     "vat_actual": "15.00",
+     "cls": "as agreed"
+    }
+   ],
+   "matches": [
+    {
+     "step": 3,
+     "rule": "R4",
+     "type": "service fee",
+     "left": {},
+     "right": {
+      "B1": "-115.00"
+     },
+     "final": true
+    }
+   ]
+  },
+  "why": "Assessed once for the month. It is never spread over the sales."
+ },
+ {
+  "id": "S38",
+  "group": "Fees",
+  "title": "Fee on a refund",
+  "covers": "Refund fee",
+  "given": {
+   "provider": [
+    {
+     "id": "V1",
+     "date": "2026-03-10",
+     "ref": "1",
+     "gross": "-100.00",
+     "fee": "2.00",
+     "vat": "0.30",
+     "net": "-102.30",
+     "terminal": "T1",
+     "currency": "SAR",
+     "method": "Visa"
+    }
+   ],
+   "contract": [
+    {
+     "rule": "1",
+     "rate": "0",
+     "fixed": "2.00",
+     "minimum": null,
+     "maximum": null,
+     "vat": "15",
+     "valid_from": "2026-01-01",
+     "valid_to": null,
+     "applies": "refund"
+    }
+   ]
+  },
+  "expect": {
+   "fees": [
+    {
+     "id": "V1",
+     "basis": "-100.00",
+     "rule": "1",
+     "expected": "2.00",
+     "actual": "2.00",
+     "vat_expected": "0.30",
+     "vat_actual": "0.30",
+     "cls": "as agreed"
+    }
+   ]
+  },
+  "why": "The contract charges 2.00 for each refund. The original fee is not returned."
+ },
+ {
+  "id": "S39",
+  "group": "Dates and currency",
+  "title": "Expected date after the cut-off, across a weekend and a holiday",
+  "covers": "Settlement calendar",
+  "given": {},
+  "expect": {
+   "calendar": {
+    "sold": "2026-03-05 23:30",
+    "cutoff": "23:00",
+    "business_days": 1,
+    "weekend": [
+     "Friday",
+     "Saturday"
+    ],
+    "holidays": [
+     "2026-03-08"
+    ],
+    "due": "2026-03-09"
+   }
+  },
+  "why": "Sold Thursday at 23:30, after the 23:00 cut-off, so it counts as Friday. One business day later skips the Friday and Saturday weekend and the Sunday holiday."
+ },
+ {
+  "id": "S40",
+  "group": "Dates and currency",
+  "title": "Not due yet",
+  "covers": "Timing differences",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-04-01",
+     "gross": "500.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "500.00",
+     "batch": "",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 3,
+     "id": "G1",
+     "amount": "500.00",
+     "cls": "timing difference"
+    }
+   ],
+   "as_of": "2026-03-31"
+  },
+  "why": "The statement ends before the expected date. This is not leakage."
+ },
+ {
+  "id": "S41",
+  "group": "Dates and currency",
+  "title": "Overdue",
+  "covers": "Delayed settlement",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-24",
+     "gross": "500.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "500.00",
+     "batch": "",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "open": [
+    {
+     "step": 3,
+     "id": "G1",
+     "amount": "500.00",
+     "cls": "potential leakage"
+    }
+   ],
+   "exceptions": [
+    "G1 is overdue since 24 March"
+   ],
+   "as_of": "2026-03-31"
+  },
+  "why": "More than one business day late. It becomes potential leakage, not a confirmed loss."
+ },
+ {
+  "id": "S42",
+  "group": "Dates and currency",
+  "title": "Paid in another currency",
+  "covers": "Foreign currency transactions",
+  "given": {
+   "settlement": [
+    {
+     "id": "G1",
+     "due": "2026-03-03",
+     "gross": "100.00",
+     "fee": "0.00",
+     "vat": "0.00",
+     "net": "100.00",
+     "batch": "",
+     "currency": "USD"
+    }
+   ],
+   "bank": [
+    {
+     "id": "B1",
+     "date": "2026-03-03",
+     "amount": "374.20",
+     "text": "CARD SETTLEMENT",
+     "currency": "SAR"
+    }
+   ]
+  },
+  "expect": {
+   "fx": {
+    "id": "G1",
+    "bank": "B1",
+    "amount": "100.00",
+    "rate": "3.75",
+    "expected": "375.00",
+    "received": "374.20",
+    "difference": "-0.80"
+   }
+  },
+  "why": "100 USD at the agreed 3.75 should give 375.00 SAR. The bank gave 374.20. The 0.80 is an exchange difference, never a fee."
+ },
+ {
+  "id": "S43",
+  "group": "Files, runs and approval",
+  "title": "A file with unreadable rows",
+  "covers": "Invalid source data",
+  "given": {},
+  "expect": {
+   "imports": {
+    "rows": 1000,
+    "accepted": 996,
+    "rejected": 4,
+    "ignored": 0,
+    "amount": "84250.00",
+    "accepted_amount": "82750.00",
+    "rejected_amount": "1500.00"
+   }
+  },
+  "why": "Every row is counted. Rejected rows are listed with their row number and reason."
+ },
+ {
+  "id": "S44",
+  "group": "Files, runs and approval",
+  "title": "The same file under a new name",
+  "covers": "Duplicate imports",
+  "given": {},
+  "expect": {
+   "imports": {
+    "rows": 996,
+    "accepted": 0,
+    "rejected": 0,
+    "ignored": 996,
+    "amount": "82750.00",
+    "accepted_amount": "0.00",
+    "rejected_amount": "82750.00"
+   }
+  },
+  "why": "The content is identical, so the import is refused and points to the first one."
+ },
+ {
+  "id": "S45",
+  "group": "Files, runs and approval",
+  "title": "A file with full card numbers",
+  "covers": "Sensitive data",
+  "given": {},
+  "expect": {
+   "steps": [
+    "Import refused",
+    "No row stored",
+    "The message names the column, never a card number"
+   ]
+  },
+  "why": "The import stops. Nothing is stored until the numbers are masked."
+ },
+ {
+  "id": "S46",
+  "group": "Files, runs and approval",
+  "title": "The same run twice",
+  "covers": "Reconciliation reruns",
+  "given": {},
+  "expect": {
+   "steps": [
+    "Run 1 finished",
+    "Run 2 on the same input",
+    "Both fingerprints are equal",
+    "Both runs remain in the history"
+   ]
+  },
+  "why": "Same data, rules and contracts give the same result fingerprint."
+ },
+ {
+  "id": "S47",
+  "group": "Files, runs and approval",
+  "title": "A missing bank file arrives later",
+  "covers": "Reconciliation reruns",
+  "given": {},
+  "expect": {
+   "steps": [
+    "Run 1: G1 of 500.00 is overdue",
+    "The new statement is imported",
+    "Run 2: G1 is received",
+    "Run 1 still shows 500.00 overdue",
+    "The case is marked for review, not closed by itself"
+   ]
+  },
+  "why": "A new run includes the file. The old run still shows what was known then."
+ },
+ {
+  "id": "S48",
+  "group": "Files, runs and approval",
+  "title": "A person tries to approve their own decision",
+  "covers": "Maker-checker",
+  "given": {},
+  "expect": {
+   "steps": [
+    "User A proposes a manual match",
+    "User A approves: refused and logged",
+    "User B approves: accepted and logged with both names"
+   ]
+  },
+  "why": "The one who proposes cannot approve."
+ }
+]

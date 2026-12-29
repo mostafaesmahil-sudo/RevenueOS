@@ -1,0 +1,9 @@
+Copyright (c) 2026 Mostafa Ismail. All rights reserved.
+
+You may read this source code and run it on your own computer to try and evaluate it.
+
+You may not use it in a business or for any commercial purpose, and you may not copy it into other products, change and share it, redistribute it or sell it, without written permission from the owner.
+
+The software is provided "as is", without warranty of any kind. The owner is not liable for any loss arising from its use.
+
+The program uses open-source packages, each under its own licence: FastAPI, Uvicorn, SQLAlchemy, Alembic, Psycopg, openpyxl, React and their parts. PostgreSQL and Python are installed separately.

@@ -1,0 +1,3 @@
+-- Removes everything the first step made, including all data. Only for an empty or test database.
+drop table if exists audit_log, txn_source, txn_component, txn, source_row, import_batch, data_source, terminal, bank_account, payment_method, holiday, calendar, provider, branch, legal_entity, user_session, membership, app_user, organization, currency cascade;
+drop function if exists audit_row(), audit_event(text, jsonb), never_change(), needs_source(), next_version(), closed_batch(), open_batch(), auth_lookup(text), auth_result(uuid, boolean, int, int), session_lookup(text), user_create(text, text, text), current_org(), current_person();
