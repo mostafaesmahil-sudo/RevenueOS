@@ -21,7 +21,7 @@ from . import deposits as dp
 from .model import Item, Limits, Result, money
 from .sales import match_sales
 
-ENGINE = "5"
+ENGINE = "6"
 BANK_MARGIN, FILE_MARGIN, PAGE = 15, 45, 200
 
 
@@ -31,6 +31,8 @@ class CannotRun(ValueError):
 
 def _load(c, entity, first, last, files=None):
     """Everything the engine needs. Records just outside the period may complete a match, but are not reported on their own.
+    A deposit belongs to the period of its sales (of its first sale, when it pays several days), not to the day the money arrives:
+    money for the last days counts although it lands later, and each deposit counts in one period only.
     files: only the records of these files, as an earlier run saw them, whatever arrived or was taken back since."""
     P, V, B = [], [], []
     seen = "not t.void and not exists (select 1 from txn r where r.org_id = t.org_id and r.replaces_id = t.id)" if files is None else "exists (select 1 from txn_source l join source_row w on w.id = l.source_row_id where l.txn_id = t.id and w.batch_id = any(cast(:files as uuid[])))"
@@ -197,7 +199,7 @@ def _settle(V, B, rules, limits, first, last, out, names=lambda p: ()):
         gs = _groups(vs, params, approved, first - timedelta(days=FILE_MARGIN), last + timedelta(days=BANK_MARGIN), len(G) + 1)
         ends, day = {f(v.date for v in vs) for f in (min, max)}, {v.id: v.date for v in vs}
         for g in gs:
-            g.margin, g.cut = not first <= g.due <= last, any(day[i] in ends for i in g.members)
+            g.margin, g.cut = not first <= min(day[i] for i in g.members) <= last, any(day[i] in ends for i in g.members)
         G += gs
         used.append({"provider": provider, "status": "approved" if approved else "proposed" if note["score"] is not None else "assumed", **note})
     return G, used
@@ -334,15 +336,22 @@ def _large(c, q, v):
     return rows
 
 
+# A bank line that paid a deposit is in the period when that deposit is, whatever day the money arrived. One row for each such line of run :r.
+PAID_FOR = """(select x.txn_id, bool_and(g.margin) as outside from (
+      select b.txn_id, l.settlement_id from match_line b join match_line l on l.match_id = b.match_id and l.run_id = b.run_id where b.run_id = :r and b.side = 'right' and b.txn_id is not null and l.settlement_id is not null
+      union all select txn_id, settlement_id from fx_difference where run_id = :r) x join settlement g on g.id = x.settlement_id group by x.txn_id)"""
+
+
 def _totals(c, run_id):
     """Counted from what was stored. Records outside the period that helped a match are shown apart."""
-    q = text("""with r as (select * from recon_run where id = :r),
+    q = text(f"""with r as (select * from recon_run where id = :r),
+      p as materialized (select * from {PAID_FOR} z),
       x as (select case when l.settlement_id is not null then 'settlement' else t.side end as side, coalesce(t.currency, s.currency) as currency, case when m.final then 'matched' else 'suggested' end as state, l.amount, coalesce(t.id, s.id) as id,
-              case when l.settlement_id is not null then s.margin else t.txn_date not between r.date_from and r.date_to end as outside
-            from match_line l join recon_match m on m.id = l.match_id cross join r left join txn t on t.id = l.txn_id left join settlement s on s.id = l.settlement_id where l.run_id = :r and m.run_id = :r
+              case when l.settlement_id is not null then s.margin else coalesce(p.outside, t.txn_date not between r.date_from and r.date_to) end as outside
+            from match_line l join recon_match m on m.id = l.match_id cross join r left join txn t on t.id = l.txn_id left join p on p.txn_id = l.txn_id left join settlement s on s.id = l.settlement_id where l.run_id = :r and m.run_id = :r
             union all select o.side, coalesce(t.currency, s.currency), o.class, o.amount, coalesce(t.id, s.id), false from open_item o left join txn t on t.id = o.txn_id left join settlement s on s.id = o.settlement_id where o.run_id = :r
-            union all select v.side, v.currency, case when f.final then 'paid in another currency' else 'suggested' end, v.amount, v.id, v.outside from fx_difference f cross join r join settlement s on s.id = f.settlement_id join txn t on t.id = f.txn_id
-              cross join lateral (values ('settlement', f.currency, f.amount, s.id, s.margin), ('bank', f.target, f.received, t.id, t.txn_date not between r.date_from and r.date_to)) v(side, currency, amount, id, outside) where f.run_id = :r)
+            union all select v.side, v.currency, case when f.final then 'paid in another currency' else 'suggested' end, v.amount, v.id, v.outside from fx_difference f cross join r join settlement s on s.id = f.settlement_id join txn t on t.id = f.txn_id left join p on p.txn_id = f.txn_id
+              cross join lateral (values ('settlement', f.currency, f.amount, s.id, s.margin), ('bank', f.target, f.received, t.id, coalesce(p.outside, t.txn_date not between r.date_from and r.date_to))) v(side, currency, amount, id, outside) where f.run_id = :r)
       select side, currency, state, outside, count(distinct id), sum(amount) from x group by 1, 2, 3, 4 order by 1, 2, 4, 3""")
     out = {}
     for side, currency, state, outside, n, a in _large(c, q, {"r": run_id}):

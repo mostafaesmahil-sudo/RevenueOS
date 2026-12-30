@@ -6,6 +6,7 @@ from decimal import Decimal
 from sqlalchemy import text
 
 from ..core.db import work
+from ..matching.service import PAID_FOR
 from .excel import ROW, SIDE, DoesNotTie, _where
 from .sheets import LAST_ROW, Book, F, Sheet
 from .views import _book
@@ -13,9 +14,9 @@ from .views import _book
 ZERO = Decimal(0)
 LARGE, FEW = 20_000, 50  # above this many rows a SUMIFS on every row makes Excel wait for minutes, so a match points at its cells instead
 SHEET = {"pos": ("Sales", "F", "G", "H", "E"), "provider": ("Card", "F", "G", "H", "E"), "settlement": ("Deposits", "J", "K", "L", "D"), "bank": ("Bank", "E", "F", "G", "D")}  # amount, result, in the period, currency
-PIECES = """select t.id, t.side, l.amount, case when m.final then 'matched' else 'suggested' end as state, t.txn_date not between :a and :b as outside, m.id as match, m.step from match_line l join recon_match m on m.id = l.match_id join txn t on t.id = l.txn_id where l.run_id = :r and m.run_id = :r
+PIECES = """select t.id, t.side, l.amount, case when m.final then 'matched' else 'suggested' end as state, coalesce(p.outside, t.txn_date not between :a and :b) as outside, m.id as match, m.step from match_line l join recon_match m on m.id = l.match_id join txn t on t.id = l.txn_id left join """ + PAID_FOR + """ p on p.txn_id = t.id where l.run_id = :r and m.run_id = :r
     union all select t.id, t.side, o.amount, o.class, false, null, null from open_item o join txn t on t.id = o.txn_id where o.run_id = :r
-    union all select t.id, t.side, x.received, case when x.final then 'paid in another currency' else 'suggested' end, t.txn_date not between :a and :b, null, null from fx_difference x join txn t on t.id = x.txn_id where x.run_id = :r"""
+    union all select t.id, t.side, x.received, case when x.final then 'paid in another currency' else 'suggested' end, coalesce(p.outside, t.txn_date not between :a and :b), null, null from fx_difference x join txn t on t.id = x.txn_id left join """ + PAID_FOR + """ p on p.txn_id = x.txn_id where x.run_id = :r"""
 
 
 class TooLarge(ValueError):

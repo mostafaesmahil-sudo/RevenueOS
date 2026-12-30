@@ -5,7 +5,7 @@ from decimal import Decimal
 from sqlalchemy import text
 
 from ..core.db import work
-from ..matching.service import SOURCE
+from ..matching.service import PAID_FOR, SOURCE
 from .sheets import Book, Sheet
 
 SIDE = {"pos": "Sales system", "provider": "Card provider", "settlement": "Expected deposits", "bank": "Bank statement"}
@@ -60,7 +60,7 @@ def _write(engine, person, run_id, book):
             s.add(STEP[x.step], SIDE[x.side], x.day, x.name, x.words, x.cur, x.amount, x[7], x.sentence, _where(x.source), currency=x.cur)
         s = Sheet(book, "Matches", [("Match", 10), ("Step", 20), ("Rule", 8), ("State", 12), ("Side", 18), ("Date", 12), ("Reference", 20), ("Description", 30), ("Currency", 10), ("Amount used", 16), ("Difference of the match", 16), ("Why", 70), ("File and row", 40)])
         for x in rows(f"""select m.id, m.step, m.rule, m.final, m.difference, m.why, coalesce(t.side, 'settlement') as side, coalesce(t.txn_date, g.due) as day, coalesce(t.reference, g.label) as name, coalesce(t.description, '') as words, coalesce(t.currency, g.currency) as cur, l.amount, {ROW} as source, coalesce(t.id, -g.id) as i,
-                coalesce(g.margin, t.txn_date not between :a and :b) as outside from match_line l join recon_match m on m.id = l.match_id left join txn t on t.id = l.txn_id left join settlement g on g.id = l.settlement_id where l.run_id = :r and m.run_id = :r order by m.id, l.side, l.txn_id"""):
+                coalesce(g.margin, p.outside, t.txn_date not between :a and :b) as outside from match_line l join recon_match m on m.id = l.match_id left join txn t on t.id = l.txn_id left join {PAID_FOR} p on p.txn_id = l.txn_id left join settlement g on g.id = l.settlement_id where l.run_id = :r and m.run_id = :r order by m.id, l.side, l.txn_id"""):
             count(x.cur, x.side, "matched" if x.final else "suggested", x.outside, x.i, x.amount)
             s.add(x.id, STEP[x.step], x.rule, "matched" if x.final else "suggested", SIDE[x.side], x.day, x.name, x.words, x.cur, x.amount, x.difference, x.why, _where(x.source), currency=x.cur)
         s = Sheet(book, "Expected deposits", [("Deposit", 10), ("Provider", 20), ("Due", 12), ("Currency", 10), ("Card records", 10), ("Gross", 16), ("Fee", 14), ("VAT on fee", 14), ("Net", 16), ("Still open", 16), ("Rule approved", 10)])
@@ -69,7 +69,7 @@ def _write(engine, person, run_id, book):
         s = Sheet(book, "Fee checks", [("Reference", 20), ("Date", 12), ("Provider", 20), ("Currency", 10), ("Records", 10), ("Charged on", 16), ("Fee agreed", 14), ("Fee charged", 14), ("Fee difference", 14), ("VAT agreed", 14), ("VAT charged", 14), ("Answer", 22), ("Reason", 60)])
         for x in rows("select coalesce(t.reference, g.label) as name, coalesce(t.txn_date, g.due) as day, p.name, a.currency, a.records, a.basis, a.expected, a.actual, a.variance, a.vat_expected, a.vat_actual, a.class, a.note from fee_assessment a left join txn t on t.id = a.txn_id left join settlement g on g.id = a.settlement_id left join provider p on p.id = a.provider_id where a.run_id = :r order by a.id"):
             s.add(*x, currency=x.currency)
-        got = rows("select g.label, g.due, x.amount, x.currency, f.rate, x.expected, x.received, x.target, x.difference, x.final, x.why, g.id, t.id as t, g.margin, t.txn_date not between :a and :b as outside from fx_difference x join settlement g on g.id = x.settlement_id join txn t on t.id = x.txn_id join fx_rate f on f.id = x.rate_id where x.run_id = :r order by g.id").all()
+        got = rows("select g.label, g.due, x.amount, x.currency, f.rate, x.expected, x.received, x.target, x.difference, x.final, x.why, g.id, t.id as t, g.margin, coalesce(p.outside, t.txn_date not between :a and :b) as outside from fx_difference x join settlement g on g.id = x.settlement_id join txn t on t.id = x.txn_id left join " + PAID_FOR + " p on p.txn_id = x.txn_id join fx_rate f on f.id = x.rate_id where x.run_id = :r order by g.id").all()
         if got:
             s = Sheet(book, "Other currency", [("Deposit", 10), ("Due", 12), ("Amount", 16), ("Currency", 10), ("Agreed rate", 12), ("Expected", 16), ("Received", 16), ("Received in", 10), ("Exchange difference", 16), ("State", 24), ("Why", 70)])
         for x in got:

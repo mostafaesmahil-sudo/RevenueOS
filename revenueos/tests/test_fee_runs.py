@@ -89,13 +89,13 @@ def test_the_contract_changes_in_the_middle_of_the_month(app_db, org, tmp_path):
 
 
 def test_fees_by_settlement_and_across_months(app_db, org, tmp_path):
-    """The bank adds the fee up and rounds once. A sale of 31 March settled on 1 April is checked in April, once."""
+    """The bank adds the fee up and rounds once. A sale of 31 March settled on 1 April is checked in March, the month of the sale, once."""
     agree(app_db, org, rule(rate=D("0.6")), level="settlement")
     bring(app_db, org, org.card, write(tmp_path / "c.csv", HEAD, *[["2026-03-30", "2026-03-31", 1.25, f, 0, round(1.25 - f, 2), 700000 + i, "", "MADA"] for i, f in enumerate([.01] * 8 + [0, 0])], ["2026-03-31", "2026-04-01", 100, .60, .09, 99.31, "700100", "", "MADA"]))
     march, april = go(app_db, org), go(app_db, org, date(2026, 4, 1), date(2026, 4, 30))
     got = [(x["level"], x["records"], x["expected"], x["actual"], x["class"]) for x in fees.rows(app_db, org.auditor, march["id"])]
-    assert ("settlement", 10, D("0.08"), D("0.08"), "VAT difference") in got and ("sale", 1, None, D("0.60"), "cannot assess") in got and len(got) == 2
-    assert [(x["records"], x["class"]) for x in fees.rows(app_db, org.auditor, april["id"])] == [(1, "as agreed")]
+    assert ("settlement", 10, D("0.08"), D("0.08"), "VAT difference") in got and ("settlement", 1, D("0.60"), D("0.60"), "as agreed") in got and len(got) == 2
+    assert fees.rows(app_db, org.auditor, april["id"]) == []
 
 
 def test_the_monthly_fee_is_a_match_of_its_own(app_db, org, tmp_path):

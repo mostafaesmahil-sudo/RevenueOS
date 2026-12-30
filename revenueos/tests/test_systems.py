@@ -69,7 +69,7 @@ def test_a_changed_record_is_never_counted_twice(app_db, org):
         t["account.move.line"][1]["debit"] = 999.0
         answer, n, said = bring(app_db, org, i)
         assert answer == "refused" and said.startswith("1 records that were saved before") and ask(app_db, org, "select count(*) from ledger_entry") == [(8,)]
-        for (b,) in ask(app_db, org, "select id from import_batch where status = 'finished'"):
+        for (b,) in ask(app_db, org, "select id from import_batch where status = 'finished' order by created_at desc"):  # the newest first: an older file cannot be taken back while a newer one repeats its rows
             imports.take_back(app_db, org.preparer, str(b), "changed in the system")
         assert bring(app_db, org, i)[:2] == ("saved", 8)
     with work(app_db, org.id, org.admin.user_id) as c:

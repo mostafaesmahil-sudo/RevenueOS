@@ -14,6 +14,8 @@ from revenueos.identity.permissions import Refused
 from revenueos.imports import service as imports
 from revenueos.matching import service as matching
 from revenueos.matching.model import Open
+from revenueos.reporting import excel, formulas
+from revenueos.reporting import service as reporting
 from revenueos.tests.samples import SAMPLES
 from revenueos.tests.test_access import signed_in
 
@@ -82,6 +84,22 @@ def test_the_edge_of_the_period(app_db, org, tmp_path):
     march, april = go(app_db, org), go(app_db, org, date(2026, 4, 1), date(2026, 4, 30))
     assert march["matches"][0]["count"] == 1 and march["findings"] == [] and "outside the period" in march["totals"]["SAR"]["provider"]
     assert april["matches"][0]["count"] == 2 and april["findings"] == [{"kind": "not_seen", "count": 2}]  # there is no bank statement
+
+
+def test_money_that_arrives_after_the_period(app_db, org, tmp_path):
+    """The days of the sales decide. Money for a sale of the 20th that lands on the 22nd belongs to the 1st to the 20th, and only there."""
+    bring(app_db, org, org.source, write(tmp_path / "p.csv", ["Date", "Amount", "Reference"], ["2026-03-10", 100, "700001"], ["2026-03-20", 200, "700002"], ["2026-03-23", 50, "700003"]))
+    bring(app_db, org, org.card, write(tmp_path / "c.csv", CARD, ["2026-03-10", "2026-03-11", 100, 0, 0, 100, "700001", "1"], ["2026-03-20", "2026-03-22", 200, 0, 0, 200, "700002", "2"], ["2026-03-23", "2026-03-24", 50, 0, 0, 50, "700003", "3"]))
+    bring(app_db, org, org.bank, write(tmp_path / "b.csv", ["Date", "Description", "Credit", "Debit", "Balance"], ["2026-03-11", "POS BATCH 1", 100, 0, 100], ["2026-03-22", "POS BATCH 2", 200, 0, 300], ["2026-03-24", "POS BATCH 3", 50, 0, 350]))
+    early, late = go(app_db, org, date(2026, 3, 1), date(2026, 3, 20)), go(app_db, org, date(2026, 3, 21), date(2026, 3, 31))
+    for run, amount in ((early, 300), (late, 50)):
+        t = run["totals"]["SAR"]
+        assert D(t["settlement"]["total"]["amount"]) == D(t["bank"]["total"]["amount"]) == D(t["settlement"]["matched"]["amount"]) == amount
+        assert matching.open_items(app_db, org.auditor, run["id"]) == []
+        excel.write(app_db, org.auditor, run["id"], tmp_path / f"{amount}.xlsx")  # both refuse a file that does not equal the run
+        formulas.write(app_db, org.auditor, run["id"], tmp_path / f"{amount}f.xlsx")
+        d = reporting.dashboard(app_db, org.auditor, run["id"])["currencies"][0]
+        assert d["deposits"]["total"] == sum(x["total"] for x in d["accounts"]) == amount
 
 
 def test_a_run_that_does_not_add_up_is_refused(app_db, org, tmp_path, monkeypatch):

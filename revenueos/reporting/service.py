@@ -8,7 +8,7 @@ from sqlalchemy import text
 from ..core.db import work
 from ..imports.service import named
 from ..matching.model import NO_FILE
-from ..matching.service import SOURCE
+from ..matching.service import PAID_FOR, SOURCE
 
 PAGE = 200
 
@@ -65,9 +65,9 @@ def dashboard(engine, person, run_id, branch=None, channel=None, provider=None):
         over = rows("select currency, coalesce(cast(provider_id as text), 'none') as provider, count(*) filter (where class = 'proposed overcharge') as n, coalesce(sum(variance) filter (where class = 'proposed overcharge'), 0) as amount, count(*) filter (where class <> 'cannot assess') as checked, count(*) as all from fee_assessment where run_id = :r group by 1, 2")
         rest = rows("""select t.currency, coalesce(p.name, nullif(t.scheme, ''), 'other') as name, coalesce(cast(b.id as text), 'none') as branch, coalesce(nullif(t.channel, ''), 'none') as channel, count(*) as n, sum(o.amount) as amount from open_item o join txn t on t.id = o.txn_id left join payment_method p on p.id = t.method_id left join terminal m on m.id = t.terminal_id left join branch b on b.id = coalesce(t.branch_id, m.branch_id)
             where o.run_id = :r and o.step = 1 and o.side = 'pos' and o.class = 'not card money' and t.txn_date between :x and :y group by 1, 2, 3, 4""")
-        lines = rows("""select t.currency, cast(a.id as text) as account, a.bank_name, a.number, z.state, count(distinct z.txn_id) as n, sum(z.amount) as amount, sum(abs(z.amount)) as size from (
-              select l.txn_id, l.amount, case when m.final then 'matched' else 'suggested' end as state from match_line l join recon_match m on m.id = l.match_id where l.run_id = :r and m.run_id = :r and m.step = 3 and l.side = 'right'
-              union all select txn_id, amount, class from open_item where run_id = :r and side = 'bank') z join txn t on t.id = z.txn_id join bank_account a on a.id = t.bank_account_id where t.txn_date between :x and :y group by t.currency, a.id, a.bank_name, a.number, z.state""")
+        lines = rows(f"""select t.currency, cast(a.id as text) as account, a.bank_name, a.number, z.state, count(distinct z.txn_id) as n, sum(z.amount) as amount, sum(abs(z.amount)) as size from (
+              select l.txn_id, l.amount, case when m.final then 'matched' else 'suggested' end as state from match_line l join recon_match m on m.id = l.match_id join txn u on u.id = l.txn_id left join {PAID_FOR} p on p.txn_id = l.txn_id where l.run_id = :r and m.run_id = :r and m.step = 3 and l.side = 'right' and not coalesce(p.outside, u.txn_date not between :x and :y)
+              union all select o.txn_id, o.amount, o.class from open_item o join txn u on u.id = o.txn_id where o.run_id = :r and o.side = 'bank' and u.txn_date between :x and :y) z join txn t on t.id = z.txn_id join bank_account a on a.id = t.bank_account_id group by t.currency, a.id, a.bank_name, a.number, z.state""")
     out = {}
     box = lambda cur: out.setdefault(cur, {"currency": cur, "sales": _empty(), "deposits": _empty(), "days": {}, "paid_days": {}, "arrived": {}, "branches": {}, "channels": {}, "providers": {}, "accounts": {}, "overcharge": {"n": 0, "amount": Decimal(0), "checked": 0, "all": 0}, "not_checked": {"n": 0, "amount": Decimal(0), "kinds": {}}})
     for r in sales:
