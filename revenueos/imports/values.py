@@ -2,6 +2,7 @@
 import re
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
+from math import comb
 
 DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫٬−–\u00a0\u202f", "01234567890123456789.,-- " + " ")
 MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
@@ -65,6 +66,8 @@ def moment(v, first=True):
         d, t, bare = date(1899, 12, 30) + timedelta(days=int(v)), None, True
     else:
         s, bare = str(v).translate(DIGITS).strip(), False
+        if len(s) > LONGEST:
+            raise Bad("date")
         try:
             if m := YMD.match(s) or PACKED.match(s):
                 y, mo, dd, clock = m[1], m[2], m[3], m.groups()[3:]
@@ -111,8 +114,14 @@ def clock(v):
         return None
 
 
+LONGEST = 64  # no date and no amount is longer. A cell of thousands of spaces would keep the whole program busy for hours
+
+
 def _plain(v):
-    s = MONEY_WORDS.sub("", str(v).translate(DIGITS).strip()).strip()
+    s = str(v).translate(DIGITS).strip()
+    if len(s) > LONGEST:
+        return "too long", False
+    s = MONEY_WORDS.sub("", s).strip()
     neg = False
     if s.startswith("(") and s.endswith(")"):
         s, neg = s[1:-1].strip(), True
@@ -183,7 +192,7 @@ def machine(v):
 
 
 # every place where a number could begin is tried, so "5000 4111 1111 1111 1111" is seen too. 9682 is mada.
-CARDS = re.compile(r"(?<!\d)(?<!\d[.-])(?=((?:(?:4\d{3}|5[0-8]\d{2}|2[2-7]\d{2}|6\d{3}|9682)(?:[ -]?\d{4}){3}|3[47]\d{2}[ -]?\d{6}[ -]?\d{5})(?!\d)(?![.-]\d)))")
+CARDS = re.compile(r"(?<!\d)(?<!\d[.-])(?=((?:(?:4\d{3}|5[0-8]\d{2}|2[2-7]\d{2}|6\d{3}|9682)(?:(?:[ -]?\d{4}){3}|([./]|  )\d{4}\2\d{4}\2\d{4})|3[47]\d{2}[ -]?\d{6}[ -]?\d{5})(?!\d)(?![.-]\d)))")
 IBANS = {"SA": 24, "AE": 23, "BH": 22, "KW": 30, "QA": 29, "OM": 23, "JO": 30, "EG": 29, "LB": 28, "IQ": 23, "TR": 26, "PK": 24, "GB": 22, "DE": 22, "FR": 27}
 IBAN = re.compile("(?<![A-Z0-9])(?:" + "|".join(rf"{k}\d\d(?:[ -]?[A-Z0-9]){{{n - 4}}}" for k, n in IBANS.items()) + ")(?![A-Z0-9])", re.I)
 
@@ -196,9 +205,35 @@ def _iban(m):
 def holds_card(s):
     """Does a free text hold what looks like a full card number? One in ten ordinary numbers passes the check digit by chance.
     With up to ten different long numbers, one that passes is enough. In a longer list, more must pass than chance explains."""
-    found = {re.sub(r"\D", "", m) for m in CARDS.findall(IBAN.sub(_iban, s.translate(DIGITS)))}
+    found = {re.sub(r"\D", "", m[1]) for m in CARDS.finditer(IBAN.sub(_iban, s.translate(DIGITS)))}
     good = sum(map(luhn, found))
     return good > 0 and (len(found) <= 10 or good >= 0.3 * len(found))
+
+
+# the numbers each network gives its cards: how they begin, and how long they are
+NETWORKS = ((r"4", (16, 19, 13)), (r"5[0-8]|2[2-7]|35", (16,)), (r"6", (16, 19)), (r"3[47]", (15,)), (r"3[0689]", (14,)), (r"9682", (16,)))
+RUN = re.compile(r"\d(?:[^\w*]{0,3}\d){12,}")
+
+
+def holds_whole_card(s):
+    """Is one full card number in this cell, however it is written? It may stand before its expiry date, or with dots, slashes or a letter in front.
+    Asked only under a title that speaks of cards: elsewhere ordinary numbers would be refused by chance."""
+    for m in RUN.finditer(s.translate(DIGITS)):
+        digits, at = re.sub(r"\D", "", m[0]), 0
+        for group in re.findall(r"\d+", m[0]):  # a number begins where its group begins
+            begin, at = at, at + len(group)
+            if any(len(x := digits[begin:begin + n]) == n and re.match(rx, x) and luhn(x) for rx, sizes in NETWORKS for n in sizes):
+                return True
+    return False
+
+
+def many_cards(cells):
+    """Does a column without such a title hold full card numbers? One in ten ordinary numbers passes the check digit by chance, so more must pass than chance explains."""
+    found = {re.sub(r"\D", "", m[1]) for s in cells if len(s) >= 13 for m in CARDS.finditer(IBAN.sub(_iban, s.translate(DIGITS)))}
+    n, good = len(found), sum(map(luhn, found))
+    if n > 50:
+        return good >= 0.25 * n
+    return good > 1 and sum(comb(n, k) * 0.1 ** k * 0.9 ** (n - k) for k in range(good, n + 1)) < 0.0101
 
 
 def luhn(s):

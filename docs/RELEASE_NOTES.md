@@ -1,5 +1,26 @@
 # RevenueOS: Release Notes
 
+## 1.7.0 (1 January 2027)
+
+**The program no longer says "final" or "proved" when another answer is possible.** An audit before release found nine faults. Each one is corrected and has a test that stays. The database does not change.
+
+Some deposits that were final are now **suggested**. Old runs keep their results. Make a new run to get the new ones. **Check this run again** answers "made by an older engine" for a run from before this version.
+
+Results:
+
+- **An account is proved only when everything in it agrees.** Two mistakes could cancel each other, and the account was called proved because the balance was equal. Now the opening balance, the sales, the collections and the closing balance must each agree. Otherwise the page says so, and the month list asks for a reason. An account with sales but no ledger lines cannot be proved with a typed balance. The list, the dashboard and a new month-end check also apply this to proofs made before.
+- **A CSV file with an open quotation mark is refused, with its line.** The rows after such a mark were lost without a word.
+- **One bank line that fits two equal deposits is only suggested.** So is one deposit that fits two bank lines. When each has its own partner, they stay final.
+- **A transfer, a loan, a salary or a refund is never a final deposit by its words.** A line that says only "settlement", "merchant" or "retailer" is also only suggested. The number of the settlement, a wording that such a number proved before, or the approved words of the provider still make it final.
+- **The branch counts.** The same reference and amount in another branch is only suggested, unless the machine or the authorisation code is the same. When most pairs disagree about the branch, the branches are not compared: check the machines in **Setup**.
+- **A payment that comes again with its settlement day, fee or VAT is not left out in silence.** The file is refused and says what to do: take the earlier file back, then add the new one.
+
+Safety:
+
+- **Dropped connections no longer stop the program on Windows**, nor do hundreds of open ones.
+- **One very long cell or a strange evidence file no longer holds up everybody.**
+- **Full card numbers are refused in more ways of writing them**: with an expiry date, dots, slashes or a letter in front, and under titles such as CardNumber, Card# and cc_num. One single card number under a title that says nothing about cards cannot be told from an ordinary reference, so it is not refused.
+
 ## 1.6.0 (29 December 2026)
 
 **Your sales system and your accounting system can be read directly.** This is optional and off until an administrator adds it in **Setup, Connected systems**. Files work as before, and the bank statement stays a file. The way sales and deposits are matched did not change. The database gets one change, made by the program itself. Make a backup first.

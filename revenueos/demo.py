@@ -87,6 +87,7 @@ def main(port=None, show=True, follow=False):
         raise SystemExit("The PostgreSQL programs were not found on this computer.")
     import uvicorn
     from .api.app import create
+    from .core.loop import NAME
     from .systems.service import clock
     port = int(port or os.environ.get("REVENUEOS_PORT", "5721"))
     first = port
@@ -107,7 +108,7 @@ def main(port=None, show=True, follow=False):
             if show:
                 threading.Timer(1, webbrowser.open, (f"http://127.0.0.1:{port}",)).start()
             clock(engine)
-            web = uvicorn.Server(uvicorn.Config(site, host="127.0.0.1", port=port, log_level="warning"))
+            web = uvicorn.Server(uvicorn.Config(site, host="127.0.0.1", port=port, log_level="warning", loop=NAME))
             if follow:
                 threading.Thread(target=lambda: (sys.stdin.read(), setattr(web, "should_exit", True)), daemon=True).start()
             web.run()

@@ -29,6 +29,7 @@ class Sales:
         self.used, self.linked = set(), {}
         self.terminals = {p.terminal for p in P} & {v.terminal for v in V} - {""}  # codes both sides use
         self.auths = True       # the authorisation codes of the two sides are the same kind of code
+        self.places = True      # the branches of the two sides are written in a way that can be compared
 
     def near(self, a, b):
         return abs((a.date - b.date).days) <= self.L.sale_days
@@ -36,6 +37,10 @@ class Sales:
     def clash(self, p, v):
         """Something both sides know, and disagree about."""
         return bool(self.auths and p.auth and v.auth and p.auth != v.auth) or (p.terminal != v.terminal and p.terminal in self.terminals and v.terminal in self.terminals)
+
+    def elsewhere(self, p, v):
+        """A sale of one branch and a payment in another one. The same machine or the same authorisation code proves more than the name of a branch."""
+        return bool(self.places and p.branch and v.branch and p.branch != v.branch and not (p.terminal and p.terminal == v.terminal) and not (self.auths and p.auth and p.auth == v.auth))
 
     def book(self, rule, a, b, kind="one to one", final=True, why=""):
         self.used.update((("p", x.id) for x in a) if kind != "reversal" or not b else ())
@@ -68,6 +73,8 @@ class Sales:
         same = [(ps, vs[k]) for k, ps in groups.items() if k in vs]
         both = [ps[0].auth == qs[0].auth for ps, qs in same if len(ps) == len(qs) == 1 and ps[0].auth and qs[0].auth]
         self.auths = any(both) or len(both) < 20  # never equal in many pairs: one of the files writes something else in that column
+        here = [ps[0].branch == qs[0].branch for ps, qs in same if len(ps) == len(qs) == 1 and ps[0].branch and qs[0].branch]
+        self.places = len(here) < 20 or sum(here) >= 0.5 * len(here)  # when most pairs disagree, the machines stand under the wrong branches in Setup
         for ps, qs in same:
             self.same_reference(ps, qs)
         self.reversals("p", P)
@@ -89,12 +96,12 @@ class Sales:
             hits = [(p, to[p.id][0]) for p in ps if len(to[p.id]) == 1 and len(back[to[p.id][0].id]) == 1]
             if hits:
                 for p, v in hits:
-                    if first and self.clash(p, v):
-                        what = [w for w, a, b in (("authorisation code", p.auth, v.auth), ("terminal", p.terminal, v.terminal)) if a and b and a != b and (w == "terminal" or self.auths)]
+                    if first and (self.clash(p, v) or self.elsewhere(p, v)):
+                        what = [w for w, a, b in (("authorisation code", p.auth, v.auth), ("terminal", p.terminal, v.terminal)) if a and b and a != b and (w == "terminal" and self.clash(p, v) or w != "terminal" and self.auths)] + ["branch"] * self.elsewhere(p, v)
                         self.book("R1", [p], [v], final=False, why=f"The same reference {p.ref} and amount, but another {' and another '.join(what)}: a person decides.")
                     elif first:
                         self.book("R1", [p], [v], why=f"The same reference {p.ref}, amount and currency, {abs((v.date - p.date).days)} days apart. Nothing else fits.")
-                    elif not self.clash(p, v):
+                    elif not self.clash(p, v) and not self.elsewhere(p, v):
                         self.book("R2", [p], [v], why=f"The same reference {p.ref} and amount. The other records with this reference were matched first.")
             else:
                 hits = self.tell_apart(ps, to, back)
@@ -105,11 +112,11 @@ class Sales:
             first = False
 
     def tell_apart(self, ps, to, back):
-        for what, f in (("terminal", lambda x: x.terminal), ("authorisation code", lambda x: x.auth), ("terminal and authorisation code", lambda x: x.terminal and x.auth and (x.terminal, x.auth))):
+        for what, f in (("terminal", lambda x: x.terminal), ("authorisation code", lambda x: x.auth), ("terminal and authorisation code", lambda x: x.terminal and x.auth and (x.terminal, x.auth)), ("branch", lambda x: self.places and x.branch)):
             hits = []
             for p in ps:
                 a = [v for v in to[p.id] if f(p) and f(p) == f(v)]
-                if len(a) == 1 and sum(f(q) == f(p) for q in back[a[0].id]) == 1 and not self.clash(p, a[0]):
+                if len(a) == 1 and sum(f(q) == f(p) for q in back[a[0].id]) == 1 and not self.clash(p, a[0]) and not self.elsewhere(p, a[0]):
                     hits.append((p, a[0]))
             for p, v in hits:
                 self.book("R2", [p], [v], why=f"The reference {p.ref} is repeated. Only these two have the same {what}.")
@@ -118,7 +125,7 @@ class Sales:
         hits = []
         for p in ps:
             v = _nearest(p, to[p.id])
-            if v and _nearest(v, back[v.id]) is p and _gap(p, v) <= max(self.L.sale_minutes, 0 if p.time and v.time else 1440 * self.L.sale_days) and not self.clash(p, v):
+            if v and _nearest(v, back[v.id]) is p and _gap(p, v) <= max(self.L.sale_minutes, 0 if p.time and v.time else 1440 * self.L.sale_days) and not self.clash(p, v) and not self.elsewhere(p, v):
                 hits.append((p, v))
         for p, v in hits:
             self.book("R2", [p], [v], why=f"The reference {p.ref} is repeated. These two are the closest in time.")

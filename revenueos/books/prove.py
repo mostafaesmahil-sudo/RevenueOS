@@ -155,7 +155,7 @@ def prove(data, booked, first, last, closing, moved, before, old, cash):
     difference = None if closing is None else closing - expected
     return {"opening": {"ledger": begin, "expected": opening}, "sales": {"system": s, "ledger": ls}, "collected": {"system": k, "ledger": lk, "fee": fee, "vat": vat, "net": net}, "closing": {"ledger": closing, "expected": expected}, "difference": difference, "movement_difference": ls - lk - s + k,
             "waiting": {"count": len(lines), "amount": waiting}, "other": other, "without_sale": alone[:200], "unplaced": {"count": len(data["unplaced"]), "amount": sum((r.amount for r in data["unplaced"]), NIL)}, "reasons": reasons[:200], "more_reasons": max(0, len(reasons) - 200),
-            "days": [{"sales": True, **r} for r in days] + [{"sales": False, **r} for r in paid], "deposits": sorted(deposits.values(), key=lambda d: (d["day"], d["label"]))[:2000], "proved": difference == 0 and not data["unplaced"]}, lines
+            "days": [{"sales": True, **r} for r in days] + [{"sales": False, **r} for r in paid], "deposits": sorted(deposits.values(), key=lambda d: (d["day"], d["label"]))[:2000], "proved": difference == 0 and not data["unplaced"] and not reasons}, lines  # two mistakes can cancel each other: an equal balance proves nothing while the opening, the sales or the collections differ
 
 
 def _add(deposits, r, taken):

@@ -12,9 +12,12 @@ from .model import LEAKAGE, Limits, NO_FILE, NOT_CARD, TIMING, UNRESOLVED, Match
 KEYS = [(), ("terminal",), ("batch",), ("merchant",), ("scheme",), ("terminal", "batch"), ("terminal", "scheme"), ("merchant", "scheme"), ("batch", "scheme")]
 SCHEDULES = ["day", "weekend_sun", "weekend_mon", *[f"week_{k}" for k in range(7)], "month"]
 CARD_WORDS = re.compile(r"\bPOS\b|\bCARDS?\b|MADA|VISA|MASTERCARD|AMEX|SETTLEMENT|RETAILER|MERCHANT|ACQUIR|\bRECON|شبك|نقاط|مدى|بطاق|تسوي", re.I)
+SURE_WORDS = re.compile(r"\bPOS\b|\bCARDS?\b|MADA|VISA|MASTERCARD|AMEX|ACQUIR|\bRECON|MERCHANT (?:SETTLEMENT|DEPOSIT|PAYOUT|CREDIT|SERVICE)|شبك|نقاط|مدى|بطاق", re.I)  # a settlement, a merchant or a retailer alone can be a loan or a customer
+OTHER_MONEY = re.compile(r"\bTRANSFER|\bTRF\b|\bTFR\b|\bOWN (?:ACC|A/C)|\bLOAN|\bFINANC(?:E|ING)\b|\bSALAR|\bPAYROLL|\bDIVIDEND|حوال|تحويل|قرض|تمويل|رواتب|راتب", re.I)  # money that is not a card deposit, whatever else the line says
+GIVEN_BACK = re.compile(r"\bREFUND|استرداد|مرتجع", re.I)
 SCHEMES = {"mada": r"\bMADA\b|\bP1\b|\bSPAN\b|مدى", "visa": r"\bVISA\b|\bVC\b|فيزا", "mastercard": r"\bMASTER ?CARD\b|\bMC\b|ماستر", "amex": r"\bAMEX\b", "meeza": r"\bMEEZA\b|ميزة"}
-TERMINAL = re.compile(r"\b(?:TERMINAL|TERM|TID)\W*(?:NO|ID|NUMBER)?\W*([A-Z]{0,4}\d\w*)", re.I)
-BATCH = re.compile(r"\b(?:BATCH|RECON(?:CILIATION)?)\W*(?:NO|ID|NUMBER)?\W*([A-Z]{0,4}\d\w*)", re.I)
+TERMINAL = re.compile(r"\b(?:TERMINAL|TERM|TID)\W{0,20}(?:NO|ID|NUMBER)?\W{0,20}([A-Z]{0,4}\d\w*)", re.I)
+BATCH = re.compile(r"\b(?:BATCH|RECON(?:CILIATION)?)\W{0,20}(?:NO|ID|NUMBER)?\W{0,20}([A-Z]{0,4}\d\w*)", re.I)
 GLUED = re.compile(r"\b(\d{6,16})([A-Z]{2})(\d{6})\b")  # terminal, kind of line and day in one word: 100200300VC260302
 LETTERS = {"MS": "mada", "FS": "mada", "VS": "mada", "VC": "visa", "FV": "visa", "VV": "visa", "MC": "mastercard", "FM": "mastercard", "VM": "mastercard"}  # the deposit, its fee and the VAT on the fee
 MAX_GROUP, MAX_PARTS = 14, 4
@@ -182,7 +185,7 @@ def business_days(a, b, limits):
 
 class Line:
     """A bank line and what its words say."""
-    __slots__ = ("b", "terminals", "batches", "merchants", "schemes", "card", "kind", "named", "says", "glued", "day")
+    __slots__ = ("b", "terminals", "batches", "merchants", "schemes", "card", "kind", "named", "says", "glued", "day", "sure")
 
     def __init__(self, b, known, names=(), begin=()):
         self.b, self.glued, self.day = b, None, ""
@@ -201,6 +204,7 @@ class Line:
         self.schemes = {k for k, rx in SCHEMES.items() if re.search(rx, b.text, re.I)} | ({self.glued} if self.glued else set())
         self.says = said(names, b.text) if names else frozenset()
         self.card = bool(self.says or CARD_WORDS.search(b.text))
+        self.sure = bool(self.says or (SURE_WORDS.search(b.text) or b.minor < 0 and self.card) and not OTHER_MONEY.search(b.text) and not (b.minor > 0 and GIVEN_BACK.search(b.text)))  # may a deposit be called final with these words alone?
         self.kind = " ".join([w for w in re.split(r"[\s,:|/()#]+", b.text.upper()) if w and not re.search(r"\d", w)][:4])
 
     def proof(self, g):
@@ -272,6 +276,27 @@ class Deposits:
             choices = [c for c in choices if c[1].id not in g and c[2].b.id not in x]
         return out, choices
 
+    @staticmethod
+    def doubt(choices, sure, quoted):
+        """The pairs that could also have been made with something that stayed alone: another settlement of the same total, or another bank line.
+        When each of them found its own partner, nothing is left to doubt. A line that quotes the number of its settlement is only doubted for another settlement of that number."""
+        by_g, by_x, mate = defaultdict(list), defaultdict(list), {}
+        for c in choices:
+            by_g[c[1].id].append(c)
+            by_x[c[2].b.id].append(c)
+        for c in sure:
+            mate["g", c[1].id] = mate["x", c[2].b.id] = c
+        strong = lambda c: c[0][:3]  # the numbers quoted, the amount and the words; the days between them prove nothing
+        out, todo = set(), [("g", i) for i in by_g if ("g", i) not in mate] + [("x", i) for i in by_x if ("x", i) not in mate and not quoted]
+        while todo:
+            side, i = todo.pop()
+            for c in by_g[i] if side == "g" else by_x[i]:
+                m = mate.get(("x", c[2].b.id) if side == "g" else ("g", c[1].id))
+                if m and m is not c and strong(c) <= strong(m) and m[2].b.id not in out:
+                    out.add(m[2].b.id)
+                    todo.append(("g", m[1].id) if side == "g" else ("x", m[2].b.id))
+        return out
+
     def targets(self, g, quoted=False):
         """The totals this settlement could be paid as: after fees, or before fees when the fees are charged on another line."""
         if g.basis != "gross" or not g.fee + g.vat:
@@ -285,12 +310,24 @@ class Deposits:
         self.shared_number()
         seen = {x.kind for x in self.lines if x.b.id in self.used and x.kind}
         for x in self.lines:  # the wording of proved deposits shows which other lines are card money
-            x.card = x.card or x.kind in seen
+            x.card, x.sure = x.card or x.kind in seen, x.sure or x.kind in seen
         self.exact(False)
         self.carried(False)
         self.amounts_only()
         self.close_amount()
         self.close()
+
+    def reason(self, g, xs, quoted, unsure):
+        """(may it be final?, the sentence that says why)"""
+        if unsure:
+            return False, ("The bank line quotes its number, but another settlement of that number has the same total: a person decides." if quoted else "Another settlement or bank line with the same total fits as well: a person decides.")
+        if quoted:
+            return True, "The bank line quotes its number."
+        if g.approved is False:
+            return False, "The way this provider pays is not approved yet."
+        if not all(x.sure for x in xs):
+            return False, "The words of the bank line do not prove that it is a card deposit: a person decides."
+        return True, "No other settlement or bank line with this total is left."
 
     def exact(self, quoted):
         choices = []
@@ -302,23 +339,24 @@ class Deposits:
                 for part, want, tol in self.targets(g, quoted):
                     off = abs(x.b.minor - want)
                     if off <= tol:
-                        choices.append(((-p, off, abs((x.b.date - g.due).days)), g, x, part))
+                        choices.append(((-p, off, not (quoted or x.sure), abs((x.b.date - g.due).days)), g, x, part))
                         break
         sure, tied = self.pair_up(choices)
-        for (p, off, _), g, x, part in sorted(sure, key=lambda c: (c[1].due, c[1].label)):
+        unsure = self.doubt(choices, sure, quoted)
+        for (p, off, *_), g, x, part in sorted(sure, key=lambda c: (c[1].due, c[1].label)):
             xs, left, charges = [x], None, g.fee + g.vat
             if part == "gross":
                 fees = self.charges(g, charges, quoted, [x])
                 xs, left = xs + fees, [(g.id, "gross", g.gross)] + ([(g.id, "charges", -charges)] if fees else [])
             rule = "R4" if len(xs) > 1 or (not quoted and g.approved is not None) else "R3"
-            final = quoted or g.approved is not False
+            reason = self.reason(g, xs, quoted, x.b.id in unsure)
             near = f"{(x.b.date - g.due).days} days after the due date" if x.b.date != g.due else "on the due date"
-            why = f"{g.label} equals {x.b.label}: {money(x.b.minor, g.currency)}, {'before' if part == 'gross' else 'after'} fees, {near}. " + ("The bank line quotes its number." if quoted else "It is the only line that fits." if g.approved is not False else "The way this provider pays is not approved yet.")
+            why = f"{g.label} equals {x.b.label}: {money(x.b.minor, g.currency)}, {'before' if part == 'gross' else 'after'} fees, {near}. " + reason[1]
             if off:
                 why += f" The difference of {money(off, g.currency)} is within the rounding limit."
             if len(xs) > 1:
                 why += f" The fee and its VAT, {money(charges, g.currency)}, are on another line."
-            self.book(g, xs, rule, "one to many" if len(xs) > 1 else "one to one", final, why, left=left, part=part)
+            self.book(g, xs, rule, "one to many" if len(xs) > 1 else "one to one", reason[0], why, left=left, part=part)
         if not quoted:
             seen = defaultdict(set)
             for _, g, x, _ in tied:
@@ -351,16 +389,19 @@ class Deposits:
                     for x in self.around(g, self.L.quoted_after if quoted else self.L.bank_after) if (g.due - held[0].due).days <= CARRY else ():
                         p = x.proof(g)
                         if p >= 0 and (p > 0) == quoted and (p or x.card) and abs(x.b.minor - owed) <= (self.L.net_minor if part == "net" and g.members else 0):
-                            choices.append(((-p, abs(x.b.minor - owed), abs((x.b.date - g.due).days)), g, x, part, held))
+                            choices.append(((-p, abs(x.b.minor - owed), not (quoted or x.sure), abs((x.b.date - g.due).days)), g, x, part, held))
                     held, owed = [], 0
-        for _, g, x, part, held in sorted(self.pair_up(choices)[0], key=lambda c: (c[1].due, c[1].label)):
+        sure = self.pair_up(choices)[0]
+        unsure = self.doubt(choices, sure, quoted)
+        for _, g, x, part, held in sorted(sure, key=lambda c: (c[1].due, c[1].label)):
             if any(h.id in self.done for h in held):
                 continue
             minus = [h for h in held if getattr(h, part) < 0]
             fees = self.charges(g, sum(h.fee + h.vat for h in held), quoted, [x]) if part == "gross" and any(h.fee + h.vat for h in held) else []
             left = [(h.id, part, getattr(h, part)) for h in held if getattr(h, part)] + [(h.id, "charges", -h.fee - h.vat) for h in held if fees and h.fee + h.vat]
-            why = f"{x.b.label} pays {g.label} after taking back {', '.join(h.label for h in minus)}, where the refunds were larger than the sales: {money(x.b.minor, g.currency)}. " + ("The bank line quotes its number." if quoted else "It is the only line that fits." if g.approved is not False else "The way this provider pays is not approved yet.")
-            self.book(g, [x, *fees], "R4", "many to one", quoted or g.approved is not False, why, left=left)
+            why = f"{x.b.label} pays {g.label} after taking back {', '.join(h.label for h in minus)}, where the refunds were larger than the sales: {money(x.b.minor, g.currency)}. "
+            final, said = self.reason(g, [x, *fees], quoted, x.b.id in unsure)
+            self.book(g, [x, *fees], "R4", "many to one", final, why + said, left=left)
 
     def charges(self, g, want, quoted, credits=()):
         """The debit lines that take the fee and the VAT of this settlement."""

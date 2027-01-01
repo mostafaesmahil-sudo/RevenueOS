@@ -245,6 +245,8 @@ def check_account(engine, person, account, first, last, balance=None):
         closing, moved = _balance(c, a, cur, first, last, balance, before)
         old = c.execute(text("select txn_id, day, amount, why from account_check_line where check_id = :b order by id"), {"b": before["id"]}).all() if before else []
         totals, lines = prove(_data(c, a, run, cur, first, last, before), booked, first, last, closing, moved, before and before["totals"], old, bool(a["cash"]))
+        if not booked and (totals["sales"]["system"] or totals["collected"]["system"]):  # a balance typed by hand proves nothing when no line was read from the books
+            raise CannotRun("There are no ledger lines for this account in this period. Import the ledger file first.")
         i = c.execute(text("insert into account_check(org_id, entity_id, ledger_account_id, date_from, date_to, before_id, card_run_id, currency, ledger_balance, totals, created_by) values (:o, :e, :l, :a, :b, :p, :r, :u, :x, cast(:t as jsonb), :me) returning id"),
                       {"o": person.org_id, "e": a["entity_id"], "l": account, "a": first, "b": last, "p": before and before["id"], "r": run, "u": cur, "x": closing, "t": plain(totals), "me": person.user_id}).scalar()
         writer(c.connection.driver_connection, {"org_id": person.org_id, "check_id": i})("account_check_line", [("txn_id", "bigint"), ("day", "date"), ("amount", "numeric"), ("why", "text"), ("carried", "boolean")], lines)

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type Row, count, fromMills, localTime, mills, query, useLoad } from "./api";
 import { t } from "./i18n";
+import { proofOf } from "./books";
 import { Trail } from "./runs";
 import { Blocks, Money } from "./views";
 import { Amount, Note, Said, Table, Tag, Wait, go, keepCompany, useCompany } from "./ui";
@@ -147,5 +148,5 @@ function Ledger({ company }: { company: string }) {
   const { data } = useLoad<Row[]>(`account-checks${query({ entity: company })}`), seen = new Set<string>();
   const rows = (data ?? []).filter((r) => !seen.has(r.ledger_account_id) && seen.add(r.ledger_account_id));
   if (!rows.length) return null;
-  return <section><header className="sub"><h2>{t("Accounts in the ledger")}</h2><a href={`#/books/accounts${query({ company })}`}>{t("All accounts")}</a></header><Table label={t("Accounts in the ledger")} rows={rows} cols={[{ h: t("Account"), c: (r) => <a href={`#/books/accounts/${r.id}`}><Said>{r.code} {r.name}</Said></a> }, { h: t("Balance in the ledger"), num: true, c: (r) => <Amount v={r.totals.closing.ledger} c={r.currency} /> }, { h: t("Sales not collected yet"), num: true, c: (r) => <Amount v={r.totals.waiting.amount} c={r.currency} /> }, { h: t("Difference"), num: true, c: (r) => <Amount signed v={r.totals.difference} c={r.currency} /> }, { h: t("State"), c: (r) => <Tag s={r.totals.proved ? "proved" : "differs"} /> }]} /></section>;
+  return <section><header className="sub"><h2>{t("Accounts in the ledger")}</h2><a href={`#/books/accounts${query({ company })}`}>{t("All accounts")}</a></header><Table label={t("Accounts in the ledger")} rows={rows} cols={[{ h: t("Account"), c: (r) => <a href={`#/books/accounts/${r.id}`}><Said>{r.code} {r.name}</Said></a> }, { h: t("Balance in the ledger"), num: true, c: (r) => <Amount v={r.totals.closing.ledger} c={r.currency} /> }, { h: t("Sales not collected yet"), num: true, c: (r) => <Amount v={r.totals.waiting.amount} c={r.currency} /> }, { h: t("Difference"), num: true, c: (r) => <Amount signed v={r.totals.difference} c={r.currency} /> }, { h: t("State"), c: (r) => <Tag s={proofOf(r.totals)} /> }]} /></section>;
 }

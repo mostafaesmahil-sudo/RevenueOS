@@ -1,6 +1,6 @@
 """Brings one file in, completely or not at all."""
 import hashlib, json, re
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from sqlalchemy import text
@@ -59,12 +59,33 @@ def examine(c, source, path, mapping=None, sheets=None, hidden=(), only=None, wh
     prints = [x.print for x in done.rows if x.txn]
     before = Counter({p: n for p, n in c.execute(text("""select left(s.fingerprint, 32), count(*) from source_row s join import_batch b on b.id = s.batch_id
         where b.source_id = :s and b.status = 'finished' and s.quality in ('accepted','warned') and s.fingerprint <> '' and left(s.fingerprint, 32) = any(:p) group by 1"""), {"s": source["id"], "p": prints})}) if prints else Counter()
+    if source["kind"] == "provider" and before:
+        _completed(c, source, done, before)
     if whole:
         _whole(c, source, done, whole, before)
     ch.drop_known(done, before)
     if source["kind"] != "ledger":
         _link(c, source, done)
     return done, sign, saved, chosen
+
+
+def _completed(c, source, done, before):
+    """A provider often writes a payment first without its settlement day and its fee, and again with them. Such a row is the same payment with more to say: leaving it out without a word would keep the old figures for ever."""
+    saved = defaultdict(list)
+    for p, day, fee, vat in c.execute(text("""select left(s.fingerprint, 32), t.posting_date, (select sum(x.amount) from txn_component x where x.txn_id = t.id and x.kind = 'fee'), (select sum(x.amount) from txn_component x where x.txn_id = t.id and x.kind = 'vat_on_fee')
+            from source_row s join import_batch b on b.id = s.batch_id join txn_source l on l.source_row_id = s.id join txn t on t.id = l.txn_id
+            where b.source_id = :s and b.status = 'finished' and s.quality in ('accepted','warned') and left(s.fingerprint, 32) = any(:p)"""), {"s": source["id"], "p": list(before)}):
+        saved[p].append((day, fee, vat))
+    plain = lambda m: m and m.amount
+    same = lambda new, old: all(n is None or n == o or not n and not o for n, o in zip(new, old))  # what the new row leaves empty says nothing
+    other = []
+    for x in done.rows:
+        if x.txn and x.strong and x.print in saved:
+            new = x.txn["posting_date"], plain(x.txn["fee"]), plain(x.txn["vat"])
+            if not any(same(new, old) for old in saved[x.print]):
+                other.append(x.no)
+    if other:
+        raise ch.Refused(f"{len(other)} payments of this file are already here with another settlement day, fee or VAT. The first is in row {other[0]}. Nothing was stored. Take back the earlier file of this source, then add this one. It must hold every day of the earlier file.")
 
 
 def _link(c, source, done):

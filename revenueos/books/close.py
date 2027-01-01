@@ -81,7 +81,7 @@ def _state(c, entity, month):
             if rest:
                 put("fees_to_book", "look", name, 0, rest, r.currency, r.id)
         gap = r.totals["difference"] if a["role"] == "clearing" else r.totals["unexplained"]
-        good = gap is not None and not Decimal(gap) and (a["role"] == "bank" or r.totals["proved"])
+        good = gap is not None and not Decimal(gap) and (a["role"] == "bank" or r.totals["proved"] and not r.totals["reasons"])
         put(key, "stop" if newer else "ok" if good and since <= month else "look", name + (" (prove it again)" if newer else f" (only from {since})" if since > month else ""), 0, gap, r.currency, r.id)
     return {"company": company.name, "currency": company.currency, "month": month.isoformat(), "items": out, "can_close": not any(x["state"] == "stop" for x in out), "needs_note": any(x["state"] == "look" for x in out)}
 
@@ -181,7 +181,7 @@ def report(engine, person, entity, m, path):
                 num = lambda v: None if v is None else Decimal(v)
                 for k in checks:
                     t = k["totals"]
-                    s.add(k["code"], k["name"], k["currency"], num(t["opening"]["ledger"]), num(t["sales"]["ledger"]), num(t["collected"]["ledger"]), num(t["closing"]["ledger"]), num(t["sales"]["system"]), num(t["collected"]["system"]), num(t["closing"]["expected"]), num(t["difference"]), num(t["waiting"]["amount"]), "yes" if t["proved"] else "no", currency=k["currency"])
+                    s.add(k["code"], k["name"], k["currency"], num(t["opening"]["ledger"]), num(t["sales"]["ledger"]), num(t["collected"]["ledger"]), num(t["closing"]["ledger"]), num(t["sales"]["system"]), num(t["collected"]["system"]), num(t["closing"]["expected"]), num(t["difference"]), num(t["waiting"]["amount"]), "yes" if t["proved"] and not t["reasons"] else "no", currency=k["currency"])
                 s = Sheet(book, "Differences explained", [("Account", 12), ("Reason", 52), ("Date", 12), ("Amount", 16)])
                 for k in checks:
                     for x in k["totals"]["reasons"]:

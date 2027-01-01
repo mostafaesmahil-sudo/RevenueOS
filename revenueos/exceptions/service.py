@@ -186,7 +186,7 @@ def _words(name, content):
                 if sum(i.file_size for i in parts) > 100_000_000:
                     raise NotPossible("This file is too large when opened")
                 for i in parts:
-                    yield _untag(z.read(i).decode("utf-8", "replace"), r"/(?:w:p|si|v|c|is)>|w:(?:tab|br|cr)\b[^>]*>")
+                    yield _untag(z.read(i).decode("utf-8", "replace"), r"/(?:w:p|si|v|c|is)>|w:(?:tab|br|cr)\b[^<>]*>")
         except (zipfile.BadZipFile, zipfile.LargeZipFile, EOFError, OSError, zlib.error, NotImplementedError, RuntimeError) as e:
             raise NotPossible("This file is damaged. Save it again, then add it.") from e
     elif kind == "eml":
@@ -194,7 +194,7 @@ def _words(name, content):
         for p in email.message_from_bytes(content, policy=email.policy.compat32).walk():  # an Arabic mail is often packed, so it is opened first
             body = p.get_payload(decode=True)
             if body and p.get_content_maintype() == "text":
-                yield _untag(_plain(body), r"/?(?:p|div|td|th|tr|li|br|table|h\d)\b[^>]*>")
+                yield _untag(_plain(body), r"/?(?:p|div|td|th|tr|li|br|table|h\d)\b[^<>]*>")
             if body and p.get_filename():
                 yield p.get_filename()
                 if not p.get_filename().lower().endswith(".eml"):
@@ -210,7 +210,7 @@ def _plain(b):
 
 def _untag(s, ends):
     """ends: the tags that separate words. The others can stand inside a number."""
-    return unescape(re.sub(r"<[^>]*>", "", re.sub(f"<(?:{ends})", "\n", s, flags=re.I)))
+    return unescape(re.sub(r"<[^<>]*>", "", re.sub(f"<(?:{ends})", "\n", s, flags=re.I)))
 
 
 def _holds_card(name, content):

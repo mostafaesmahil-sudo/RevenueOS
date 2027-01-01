@@ -62,6 +62,18 @@ def _excel(path):
         raise ReadError("This Excel file could not be opened. It may be damaged.") from e
 
 
+END = "\x1f"  # written after the last line: when it is not read back as a row of its own, a quotation mark is still open
+
+
+def _whole(lines, dialect):
+    """Does a value of several lines end as it should? When its mark was never closed, it ends at the next mark of the file, in the middle of another row."""
+    try:
+        list(csv.reader(lines, dialect, strict=True, doublequote=True))
+        return True
+    except csv.Error:
+        return False
+
+
 def _csv(path):
     data = Path(path).read_bytes()
     for enc in ("utf-8-sig", "cp1256"):
@@ -76,14 +88,20 @@ def _csv(path):
         dialect = csv.Sniffer().sniff(text[:5000], ",;\t|")
     except csv.Error:
         dialect = csv.excel
-    rows, reader, at = [], csv.reader(io.StringIO(text, newline=""), dialect), 1
+    lines = list(io.StringIO(text if text.endswith(("\n", "\r")) else text + "\n", newline=""))
+    rows, reader, at, end = [], csv.reader([*lines, END], dialect), 1, False
     try:
         for r in reader:  # a quoted value may run over several lines: the row is where it starts
+            end = r == [END]
+            if not end and reader.line_num > at and not _whole(lines[at - 1:reader.line_num], dialect):
+                break
             rows.append((at, r))
             at = reader.line_num + 1
     except csv.Error as e:
         raise ReadError(f"Line {at} of this CSV file could not be read.") from e
-    return [("", rows)], []
+    if not end:  # the rows after such a mark become a part of one value, and would be lost without a word
+        raise ReadError(f'Line {at} of this CSV file opens a quotation mark (") that is never closed, so the rows after it cannot be told apart. Remove the mark or export the file again. Nothing was stored.')
+    return [("", rows[:-1])], []
 
 
 def read(path):

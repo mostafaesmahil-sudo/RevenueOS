@@ -10,7 +10,7 @@ from ..core.money import CURRENCIES, Money, MoneyError
 from . import columns as col, files, values as val
 from .values import Bad
 
-VERSION = "4"
+VERSION = "5"
 VAT = {"SA": D("0.15"), "AE": D("0.05"), "BH": D("0.10"), "OM": D("0.05"), "EG": D("0.14"), "JO": D("0.16")}
 TOTAL = re.compile(r"^\s*(grand\s*|sub\s*-?)?totals?\b|^\s*(ال)?[اإ]جمالي|^\s*(ال)?مجموع", re.I)
 FILTERS = re.compile(r"\s*applied filters\b|\s*no filters applied", re.I)
@@ -25,7 +25,7 @@ APPROVED = re.compile(r"\s*(approved|success|accepted|captured|authori[sz]ed|hon
 UTC = re.compile(r"\b(utc|gmt)\b", re.I)
 HOURS = {"SA": 3, "KW": 3, "BH": 3, "QA": 3, "IQ": 3, "YE": 3, "JO": 3, "AE": 4, "OM": 4}  # these do not change their clocks
 DECLINED = re.compile(r"declin|reject|failed|unsuccess|not approved|مرفوض|فاشل", re.I)
-CARD_TITLE = re.compile(r"\bpan\b|card (number|no)\b|رقم البطاقه")
+CARD_TITLE = re.compile(r"\bpan\b|\bcards? ?(number|num|no|nbr|nr)\b|^cards?$|\bcc\b( ?(number|num|no)\b)?|\bcc(num|number|no)\b|credit ?card$|رقم (ال)?بطاقه|رقم (ال)?كارت")
 SETTLED_TITLE = re.compile(r"(is )?settled( y n)?|settlement status")
 SECRET_TITLE = re.compile(r"\bcvv2?\b|\bcvc2?\b|\bcav2\b|security code|\bpin\b|track ?[12]\b|رمز الامان")
 
@@ -74,7 +74,7 @@ class Checked:
 
 def top_rows(sheets):
     """The first rows of the file, so that a person can point at the titles. Long numbers are hidden: they may be card numbers."""
-    hide = lambda c: re.sub(r"\d(?:[ -]?\d){11,}", lambda m: "…" + m[0][-4:], val.text(c).strip())[:40]
+    hide = lambda c: "…" if val.holds_whole_card(s := re.sub(r"\d(?:[ -]?\d){11,}", lambda m: "…" + m[0][-4:], val.text(c).strip())) else s[:40]
     return [{"sheet": t, "row": no, "cells": [hide(c) for c in _trim(r)[:12]]} for t, rows in sheets[:5] for no, r in [x for x in rows[:40] if any(not val.blank(c) for c in x[1])][:15]]
 
 
@@ -117,15 +117,21 @@ def _trim(cells):
     return cells
 
 
+def title_words(name):
+    """CardNumber, card_number and Card-Number are the same title."""
+    return col.norm(re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(name)))
+
+
 def guard_cards(names, column):
     """Full card numbers and security codes are never stored. The message names the column, never a value."""
     for name in names:
-        title, seen = col.norm(name), {val.text(v).strip() for v in column(name) if not val.blank(v)}
+        title, seen = title_words(name), {val.text(v).strip() for v in column(name) if not val.blank(v)}
         if seen and SECRET_TITLE.search(title):
             raise Refused(f'The column "{name}" holds card security data. Remove it from the file. Nothing was stored.')
         runs = {re.sub(r"[ -]", "", m) for s in seen for m in re.findall(r"(?<![\d*xX])[2-6](?:[ -]?\d){12,18}(?![\d*xX])", s.translate(val.DIGITS))}
         good = sum(map(val.luhn, runs))
-        if good and (CARD_TITLE.search(title) or (len(runs) >= 3 and good >= 0.9 * len(runs))):
+        card = CARD_TITLE.search(title)
+        if good and (card or (len(runs) >= 3 and good >= 0.9 * len(runs))) or (any(map(val.holds_whole_card, seen)) if card else val.many_cards(seen)):
             raise Refused(f'The column "{name}" holds full card numbers. Keep only the last four digits, then import it again. Nothing was stored.')
 
 

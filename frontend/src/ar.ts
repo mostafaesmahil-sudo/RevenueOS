@@ -771,6 +771,10 @@ No accounts yet. An administrator adds them in Setup, then a preparer adds the l
 Result=النتيجة
 Finished=انتهى
 Type the closing balance that your accounting system shows, with a minus when it is a credit. When it is left empty, only the movement can be compared.=اكتب الرصيد الختامي الذي يعرضه نظامك المحاسبي، وبعلامة ناقص إن كان دائنًا. إن تُرك فارغًا فلا يمكن مقارنة إلا الحركة.
+The balance agrees, but the movements do not. Two mistakes can cancel each other, so the account is not proved. The reasons are below.=الرصيد متساوٍ لكن الحركات غير متساوية. قد يلغي خطأ خطأً آخر، لذلك الحساب غير مُثبَت. الأسباب في الأسفل.
+The balance agrees, but some sales could not be given to an account, so it is not proved yet.=الرصيد متساوٍ، لكن بعض المبيعات لم يمكن نسبتها إلى حساب، لذلك لم يُثبَت بعد.
+Line # of this CSV file opens a quotation mark (") that is never closed, so the rows after it cannot be told apart. Remove the mark or export the file again. Nothing was stored.=السطر # من ملف CSV يفتح علامة تنصيص (") ولا يغلقها، لذلك لا يمكن فصل الصفوف التي بعده. احذف العلامة أو صدّر الملف من جديد. لم يُحفظ شيء.
+# payments of this file are already here with another settlement day, fee or VAT. The first is in row #. Nothing was stored. Take back the earlier file of this source, then add this one. It must hold every day of the earlier file.=# مدفوعات من هذا الملف موجودة بالفعل بيوم تسوية أو رسوم أو ضريبة مختلفة. أولها في الصف #. لم يُحفظ شيء. اسحب الملف السابق لهذا المصدر ثم أضف هذا الملف، ويجب أن يضم كل أيام الملف السابق.
 Proved. The balance is exactly the sales that were not collected yet.=مُثبَت. الرصيد يساوي تمامًا المبيعات التي لم تُحصَّل بعد.
 Type the closing balance when you prove the account, so that the balance itself can be compared.=اكتب الرصيد الختامي عند إثبات الحساب ليمكن مقارنة الرصيد نفسه.
 Not given=غير مُدخَل

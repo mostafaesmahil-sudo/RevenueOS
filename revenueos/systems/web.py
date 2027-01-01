@@ -154,5 +154,5 @@ def test(s, key, kind, currency, zone, a, z):
         for k, v in r.items():
             if fields.get(k) in (None, ""):
                 fields[k] = "" if v is None else str(v)[:60]
-    hide = lambda k, v: "***" if v and (holds_card(v) or check.SECRET_TITLE.search(check.col.norm(k)) or check.CARD_TITLE.search(check.col.norm(k))) else v
+    hide = lambda k, v: "***" if v and (holds_card(v) or check.SECRET_TITLE.search(check.title_words(k)) or check.CARD_TITLE.search(check.title_words(k))) else v
     return {"records": len(some), "fields": [{"name": k, "value": hide(k, v)} for k, v in list(fields.items())[:200]]}

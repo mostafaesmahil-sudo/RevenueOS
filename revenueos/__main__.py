@@ -101,12 +101,13 @@ def main(args):
         import uvicorn
         from .api.app import create
         from .core.db import connect
+        from .core.loop import NAME
         from .systems.service import clock
         host, names, https = config.network()
         engine = connect(config.url("app"))
         clock(engine)
         # no list of requests: the words people search for would be in it
-        uvicorn.run(create(engine, hosts=names, secure_cookie=https), host=host, port=int(os.environ.get("REVENUEOS_PORT", "5720")), access_log=False, server_header=False)
+        uvicorn.run(create(engine, hosts=names, secure_cookie=https), host=host, port=int(os.environ.get("REVENUEOS_PORT", "5720")), access_log=False, server_header=False, loop=NAME)
     else:
         sys.exit(__doc__)
 

@@ -109,7 +109,7 @@ Each problem is a **case** with an owner, a status, notes and evidence. You can 
 
 ## 7. Prove the accounts
 
-**The sales account.** You booked sales of 100,000 and 90,000 arrived. The balance must be 10,000, and it must be the same 10,000 the program finds as not arrived. **Accounting, Sales accounts** compares the two and lists the reasons for any difference: a sale not booked or booked twice, fees not taken out, a receipt on the wrong account. When only a part of a deposit arrived, the rest stays in the balance until it comes. A balance that is explained only up to an older date must be proved again, and the month list says so.
+**The sales account.** You booked sales of 100,000 and 90,000 arrived. The balance must be 10,000, and it must be the same 10,000 the program finds as not arrived. **Accounting, Sales accounts** compares the two and lists the reasons for any difference: a sale not booked or booked twice, fees not taken out, a receipt on the wrong account. When only a part of a deposit arrived, the rest stays in the balance until it comes. An equal balance is not enough: the opening balance, the sales and the collections must agree too, because two mistakes can cancel each other. A balance that is explained only up to an older date must be proved again, and the month list says so.
 
 **The bank account.** **Accounting, Bank accounts** starts from the ledger balance, adds what is missing on each side, and must reach the statement balance. When the statement file has no balance column, type the balance yourself.
 
@@ -133,7 +133,12 @@ It is off. An administrator opens it in **Setup** for AI on this computer only, 
 
 | You see | Do this |
 |---|---|
-| "Suggested" on all deposits | Approve the payment rule, then make a new run |
+| "Suggested" on all deposits | Approve the payment rule, then make a new run. If the bank writes only the provider's name, or "transfer", add those words to the rule |
+| "Another settlement or bank line with the same total fits as well" | Two deposits are equal. Look at the dates, then match them by hand |
+| "Another branch" on a sale | The sale and the machine belong to different branches. Check the machine in **Setup**, or the sale |
+| "...already here with another settlement day, fee or VAT" | The provider completed the payment later. Take the earlier file back, then add the new one |
+| "...opens a quotation mark that is never closed" | Open the file at that line and remove the mark, or export it again |
+| "The balance agrees, but the movements do not" | Read the reasons under it. Correct the ledger, add its file again, then prove the account again |
 | Many sales "not at the provider" | Check that the provider's file covers the same days, and the same reference column |
 | A file is refused as already stored | The same content was added before, perhaps under another name |
 | A file or its columns were wrong | Take the file back, then add it again |

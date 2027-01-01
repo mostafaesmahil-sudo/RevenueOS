@@ -31,7 +31,18 @@ It runs on your own computer or server. It works without internet, unless you co
 - Excel and CSV files with any column titles, in English or Arabic, several at once
 - Pages in English and Arabic
 
-## Start in three steps (Windows)
+## Two ways to get it (Windows)
+
+| | Full version | Light version |
+|---|---|---|
+| For | Anyone. Nothing to install | People who have, or want, their own Python and PostgreSQL |
+| Get it | **RevenueOS 1.7.0 Full (Windows).zip** from [Releases](https://github.com/mostafaesmahil-sudo/RevenueOS/releases/latest) | The files of this page: **Code, Download ZIP** |
+| Size | 56 MB, 153 MB unzipped | 1.3 MB, and about 1.2 GB for the programs it needs |
+| Start | Unzip it to a folder such as `C:\RevenueOS`, then double-click **1 Try with invented data** | The three steps below |
+
+Windows may warn about the full version, because it is not signed.
+
+## Start the light version in three steps
 
 1. Install [Python 3.13](https://www.python.org/downloads/) and [PostgreSQL 18](https://www.postgresql.org/download/). Keep the PostgreSQL administrator password you choose.
 2. Double-click **1 Install.bat**. It needs internet once.
@@ -79,7 +90,7 @@ Measured on one laptop. The full table is in [Security and speed](docs/SECURITY_
 
 ## Honest limits
 
-- Tested with invented data. Try it beside your present way of working for one month before you rely on it.
+- Tested with invented data. The full version was tried on one computer only. Try it beside your present way of working for one month before you rely on it.
 - The files for accounting systems follow their usual import layouts. They were not imported into a live system. Try one entry first.
 - The connections to Odoo, NetSuite and other systems were tested with imitations built from the public guides, not with a real account. Press **Test** first, and compare the first month with an exported file.
 - Docker, use over a network with a real certificate, and many people at the same moment are not tested.
