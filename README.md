@@ -36,7 +36,7 @@ It runs on your own computer or server. It works without internet, unless you co
 | | Full version | Light version |
 |---|---|---|
 | For | Anyone. Nothing to install | People who have, or want, their own Python and PostgreSQL |
-| Get it | **RevenueOS 1.7.0 Full (Windows).zip** from [Releases](https://github.com/mostafaesmahil-sudo/RevenueOS/releases/latest) | The files of this page: **Code, Download ZIP** |
+| Get it | **RevenueOS-1.7.0-Full-Windows.zip** from [Releases](https://github.com/mostafaesmahil-sudo/RevenueOS/releases/latest) | The files of this page: **Code, Download ZIP** |
 | Size | 56 MB, 153 MB unzipped | 1.3 MB, and about 1.2 GB for the programs it needs |
 | Start | Unzip it to a folder such as `C:\RevenueOS`, then double-click **1 Try with invented data** | The three steps below |
 
