@@ -95,7 +95,7 @@ def prove(data, booked, first, last, closing, moved, before, old, cash):
                 if r.amount < 0:
                     refunds[r.day] -= r.amount
             elif not before:
-                opening += r.amount  # sold before the first day, and collected in this period
+                opening += r.amount  # sold before the first day, and collected in this period, in full or in part
             if r.match_id and r.whole is None:  # sold and taken back in the sales system itself: together they are zero
                 other += r.amount
                 continue

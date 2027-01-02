@@ -52,16 +52,18 @@ def entries(engine, person, run):
         deposits = c.execute(text("""select l.match_id, g.id, g.label, g.net, coalesce((select sum(o.amount) from open_item o where o.run_id = l.run_id and o.settlement_id = g.id and o.class <> 'confirmed loss'), 0) as open,
               coalesce((select sum(o.amount) from open_item o where o.run_id = l.run_id and o.settlement_id = g.id and o.class = 'confirmed loss'), 0) as lost from match_line l join settlement g on g.id = l.settlement_id where l.match_id = any(cast(:m as bigint[])) and l.side = 'left' order by 1, 2"""), {"m": cards}).all()
         channels = shares(c, [x.id for x in deposits])
+        # A deposit that came in parts over two months: the first part carries the fees, and every later part only brings money for the sales account.
+        whole = {x.match_id: x for x in c.execute(text("""select l.match_id, count(*) filter (where t.txn_date between :a and :b) as n, count(*) filter (where t.txn_date < :a) as before, coalesce(sum(l.amount) filter (where t.txn_date > :b), 0) as later, count(*) filter (where t.txn_date not between :a and :b) as outside,
+              (select count(*) from match_line k where k.match_id = l.match_id and k.side = 'left') as deposits from match_line l join txn t on t.id = l.txn_id where l.match_id = any(cast(:m as bigint[])) and l.side = 'right' group by 1"""), {"m": cards, "a": r["date_from"], "b": r["date_to"]})}
         for x in deposits:  # money still to come stays on the sales account
-            rest = x.open if x.open * x.net > 0 else Decimal(0)
+            rest = (x.open if x.open * x.net > 0 else Decimal(0)) + (whole[x.match_id].later if x.match_id in whole else 0)
             parts[x.match_id] += [(p, p.gross - r) for p, r in zip(channels[x.id], split(channels[x.id], rest, r["currency"]))] if channels[x.id] else []
             labels[x.match_id].append(x.label)
-            owed[x.match_id] += x.open - rest
+            owed[x.match_id] += x.open if x.open * x.net <= 0 else Decimal(0)
             lost[x.match_id] += x.lost
         costs = {x.match_id: (x.fee, x.vat) for x in c.execute(text("select l.match_id, sum(g.fee) as fee, sum(g.vat) as vat from match_line l join settlement g on g.id = l.settlement_id where l.match_id = any(cast(:m as bigint[])) and l.side = 'left' group by 1"), {"m": cards})}
         rate = VAT.get(r["country"])
         inside = set(c.execute(text("select distinct l.match_id from match_line l join settlement_line s on s.settlement_id = l.settlement_id and s.run_id = l.run_id join txn_component f on f.txn_id = s.txn_id and f.kind = 'fee' and f.amount <> 0 where l.match_id = any(cast(:m as bigint[])) and l.side = 'left' and not exists (select 1 from txn_component v where v.txn_id = s.txn_id and v.kind = 'vat_on_fee')"), {"m": cards}).scalars()) if rate else set()  # deposits whose file does not show the VAT
-        whole = {x.match_id: x.n for x in c.execute(text("select match_id, count(*) as n from match_line where match_id = any(cast(:m as bigint[])) and side = 'right' group by 1"), {"m": cards})}
     out, grouped = [], defaultdict(list)
     for x in opened:
         grouped[x.card_match_id or -x.txn_id].append(x)
@@ -94,10 +96,14 @@ def entries(engine, person, run):
     bank = {"code": r["code"], "name": r["name"]}
     for key, xs in grouped.items():
         total, day, first = sum(x.amount for x in xs), max(x.day for x in xs), min(x.txn_id for x in xs)
-        if key > 0 and any(x._mapping["class"] == "deposit to book" for x in xs) and len(xs) == whole[key]:
+        if key > 0 and any(x._mapping["class"] == "deposit to book" for x in xs) and len(xs) == whole[key].n and (not whole[key].outside or whole[key].deposits == 1):
             (fee, vat), words, clearing = costs[key], "Card deposit " + ", ".join(labels[key])[:120], []
             if owed[key] == -(fee + vat):  # paid before the fees; the bank takes them in a line of their own
                 fee = vat = Decimal(0)
+            if whole[key].before:
+                fee = vat = Decimal(0)
+                shared = [p for p, _ in parts[key]]
+                parts[key] = list(zip(shared, split(shared, total, r["currency"])))
             for p, amount in parts[key]:
                 clearing.append((of.get(place(p.channel, "", p.provider)), f"sales account of {p.channel or 'these sales'}", -amount))
             merged = {}

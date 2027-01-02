@@ -74,9 +74,13 @@ def _balance(c, a, cur, first, last, given, before):
 
 # ------------------------------------------------------------ the balance of a sales account
 
-COLLECTED = """with pair as materialized (select l.match_id, l.run_id, l.side, l.txn_id from match_line l join recon_match m on m.id = l.match_id join recon_run r on r.id = l.run_id where l.run_id = any(cast(:runs as uuid[])) and m.step = 1 and m.final and m.run_id = l.run_id and l.txn_id is not null and (cast(:extra as bigint[]) is null or l.run_id = cast(:main as uuid) or l.match_id = any(cast(:extra as bigint[])))),
+# A run says what is missing of the deposits of its own days only. For a deposit of earlier days it is worked out from what the bank lines paid, unless the run was told that the rest is a loss.
+SHORT = """select g.run_id, g.id, g.net - sum(l.amount) as rest from settlement g join recon_run r on r.id = g.run_id join match_line l on l.settlement_id = g.id and l.run_id = g.run_id join recon_match m on m.id = l.match_id and m.step = 3 and m.final where g.margin and g.run_id = any(cast(:runs as uuid[]))
+    group by g.run_id, g.id, g.net, g.key, r.decided having (g.net - sum(l.amount)) * g.net > 0 and not exists (select 1 from decision_line x join decision d on d.id = x.decision_id where d.kind = 'write_off' and d.step = 3 and x.key = 's|' || g.key and r.decided -> 'decisions' ? cast(d.id as text) and abs(x.amount) >= abs(g.net - sum(l.amount)))"""
+COLLECTED = f"""with short as materialized ({SHORT}),
+    pair as materialized (select l.match_id, l.run_id, l.side, l.txn_id from match_line l join recon_match m on m.id = l.match_id join recon_run r on r.id = l.run_id where l.run_id = any(cast(:runs as uuid[])) and m.step = 1 and m.final and m.run_id = l.run_id and l.txn_id is not null and (cast(:extra as bigint[]) is null or l.run_id = cast(:main as uuid) or l.match_id = any(cast(:extra as bigint[])))),
     money as materialized (select l.run_id, l.settlement_id, max(t.txn_date) as day from match_line l join recon_match m on m.id = l.match_id join match_line b on b.match_id = l.match_id and b.side = 'right' join txn t on t.id = b.txn_id
-        where l.run_id = any(cast(:runs as uuid[])) and m.run_id = l.run_id and m.step = 3 and m.final and l.settlement_id is not null and not exists (select 1 from open_item o join settlement g on g.id = o.settlement_id where o.run_id = l.run_id and o.settlement_id = l.settlement_id and o.class <> 'confirmed loss' and o.amount * g.net > 0) group by 1, 2
+        where l.run_id = any(cast(:runs as uuid[])) and m.run_id = l.run_id and m.step = 3 and m.final and l.settlement_id is not null and l.settlement_id not in (select id from short) and not exists (select 1 from open_item o join settlement g on g.id = o.settlement_id where o.run_id = l.run_id and o.settlement_id = l.settlement_id and o.class <> 'confirmed loss' and o.amount * g.net > 0) group by 1, 2
       union all select f.run_id, f.settlement_id, t.txn_date from fx_difference f join txn t on t.id = f.txn_id where f.run_id = any(cast(:runs as uuid[])) and f.final),
     card as materialized (select g.run_id, g.txn_id, max(g.settlement_id) as settlement_id, max(m.day) as day from settlement_line g left join money m on m.run_id = g.run_id and m.settlement_id = g.settlement_id where g.run_id = any(cast(:runs as uuid[])) group by 1, 2),
     best as materialized (select distinct on (txn_id) txn_id, settlement_id, day from card order by txn_id, day nulls last, settlement_id desc),"""
@@ -90,7 +94,7 @@ def _light(c, q, v):
         return [make(*(one.setdefault(x, x) if isinstance(x, str) else x for x in r)) for r in got]
 
 
-def _sales(c, runs, entity, cur, first, last, only=None, extra=None):
+def _sales(c, runs, entity, cur, first, last, only=None, extra=None, more=None):
     """Every sale of this account in these runs, with the day its money arrived."""
     q = COLLECTED + f"""
       sale as (select x.run_id, x.match_id, x.txn_id from pair x join txn t on t.id = x.txn_id where t.side = 'pos'),
@@ -99,9 +103,9 @@ def _sales(c, runs, entity, cur, first, last, only=None, extra=None):
       select distinct on (t.id) t.id, t.txn_date as day, t.amount, t.channel, d.channel as card_channel, d.provider, d.whole, d.day as came, d.taken, d.fee, d.vat, d.settlement_id, g.label as deposit, z.match_id, o.class as state, w.sentence, (select n.sentence from open_item i join finding n on n.id = i.finding_id where i.run_id = d.run_id and i.settlement_id = d.settlement_id limit 1) as late,
           exists (select 1 from match_line l join recon_match m on m.id = l.match_id where l.txn_id = t.id and l.run_id = any(cast(:runs as uuid[])) and not m.final) as suggested
         from txn t left join paid d on d.txn_id = t.id left join sale z on z.txn_id = t.id and z.run_id = coalesce(d.run_id, z.run_id) left join settlement g on g.id = d.settlement_id left join open_item o on o.txn_id = t.id and o.step = 1 and o.run_id = cast(:main as uuid) left join finding w on w.id = o.finding_id
-        where t.side = 'pos' and t.currency = :cur and t.entity_id = :e and {LIVE} and (o.class is distinct from 'not card money') and {"t.id = any(cast(:only as bigint[]))" if only is not None else "(t.txn_date between :a and :b or (t.txn_date < :a and d.day between :a and :b))"}
+        where t.side = 'pos' and t.currency = :cur and t.entity_id = :e and {LIVE} and (o.class is distinct from 'not card money') and {"t.id = any(cast(:only as bigint[]))" if only is not None else "(t.txn_date between :a and :b or (t.txn_date < :a and (d.day between :a and :b or t.id = any(cast(:more as bigint[])))))"}
         order by t.id, d.whole desc nulls last, d.day"""
-    v = {"runs": runs, "main": runs[0], "cur": cur, "e": entity, "a": first, "b": last, "only": only, "extra": extra}
+    v = {"runs": runs, "main": runs[0], "cur": cur, "e": entity, "a": first, "b": last, "only": only, "extra": extra, "more": more or []}
     c.execute(text("set local enable_nestloop = off"))
     rows = _light(c, q, v)
     c.execute(text("set local enable_nestloop = on"))
@@ -114,11 +118,16 @@ def _alone(c, run, cur, first, last):
         left join txn_component f on f.txn_id = p.id and f.kind = 'fee' left join txn_component v on v.txn_id = p.id and v.kind = 'vat_on_fee' where k.day between :a and :b and p.currency = :cur and p.kind in ('sale', 'refund', 'chargeback', 'reversal') and not exists (select 1 from pair s where s.txn_id = p.id)"""), {"runs": [run], "main": run, "extra": None, "cur": cur, "a": first, "b": last}).all()
 
 
-def _elsewhere(c, run, cur, first, last):
+def _elsewhere(c, run, cur, first, last, short=()):
     """Card records paid in this period whose sale is older than the files of this run. An earlier run already matched them."""
     return c.execute(text(COLLECTED + """ x as (select 1) select distinct on (p.id) p.id as txn_id, l.match_id, cast(l.run_id as text) as run_id, (select array_agg(b.txn_id) from match_line b join txn t on t.id = b.txn_id and t.side = 'pos' where b.match_id = l.match_id) as sales from card k join txn p on p.id = k.txn_id
-        join match_line l on l.txn_id = p.id join recon_match m on m.id = l.match_id and m.step = 1 and m.final and m.run_id = l.run_id join recon_run r on r.id = l.run_id and r.status = 'finished' where k.day between :a and :b and p.currency = :cur and not exists (select 1 from pair s where s.txn_id = p.id) order by p.id, r.created_at desc"""),
-        {"runs": [run], "main": run, "extra": None, "cur": cur, "a": first, "b": last}).all()
+        join match_line l on l.txn_id = p.id join recon_match m on m.id = l.match_id and m.step = 1 and m.final and m.run_id = l.run_id join recon_run r on r.id = l.run_id and r.status = 'finished' where (k.day between :a and :b or k.settlement_id = any(cast(:short as bigint[]))) and p.currency = :cur and not exists (select 1 from pair s where s.txn_id = p.id) order by p.id, r.created_at desc"""),
+        {"runs": [run], "main": run, "extra": None, "cur": cur, "a": first, "b": last, "short": list(short)}).all()
+
+
+def _behind(c, runs, short):
+    """The sales inside these deposits."""
+    return [i for i, in c.execute(text("select distinct t.id from settlement_line g join match_line l on l.txn_id = g.txn_id and l.run_id = any(cast(:runs as uuid[])) join recon_match m on m.id = l.match_id and m.step = 1 and m.final join match_line b on b.match_id = m.id join txn t on t.id = b.txn_id and t.side = 'pos' where g.settlement_id = any(cast(:s as bigint[]))"), {"runs": runs, "s": short})]
 
 
 def _fits(a, channel, card_channel, provider):
@@ -169,6 +178,7 @@ def split(parts, rest, cur):
 def _settled(c, runs, cur, last):
     """For each deposit with money on or before the last day: how much was still to come then, and the bank line that began to pay it."""
     out, seen = {}, defaultdict(list)
+    short = {x.id: x.rest for x in c.execute(text(SHORT), {"runs": runs})}
     for r in c.execute(text("""select l.run_id, l.settlement_id, g.label, g.net, b.txn_id, t.txn_date as day, b.amount, (select count(distinct x.settlement_id) from match_line x where x.match_id = l.match_id and x.side = 'left') as sharing,
           coalesce((select sum(o.amount) from open_item o where o.run_id = l.run_id and o.settlement_id = l.settlement_id and o.class <> 'confirmed loss'), 0) as open
         from match_line l join recon_match m on m.id = l.match_id and m.step = 3 and m.final and m.run_id = l.run_id join settlement g on g.id = l.settlement_id join match_line b on b.match_id = l.match_id and b.side = 'right' join txn t on t.id = b.txn_id
@@ -177,7 +187,7 @@ def _settled(c, runs, cur, last):
     for (run, s), xs in seen.items():
         now, x = [r for r in xs if r.day <= last], xs[0]
         if now:
-            rest = (x.open if x.open * x.net > 0 else Decimal(0)) + (sum(r.amount for r in xs if r.day > last) if x.sharing == 1 else 0)
+            rest = (x.open if x.open * x.net > 0 else Decimal(0)) + short.get(s, 0) + (sum(r.amount for r in xs if r.day > last) if x.sharing == 1 else 0)
             out[run, s] = SimpleNamespace(run=run, settlement=s, key=now[0].txn_id, lines={r.txn_id for r in now}, began=now[0].day, day=now[-1].day, done=xs[-1].day, rest=rest, label=x.label)
     return out
 
@@ -193,8 +203,10 @@ def _data(c, a, run, cur, first, last, before):
     accounts = [dict(x) for x in c.execute(text("select * from ledger_account where entity_id = :e and active and role = 'clearing'"), {"e": a["entity_id"]}).mappings()]
     place = placer(accounts if any(x["id"] == a["id"] for x in accounts) else [*accounts, a])
     owner = lambda r: place(r.channel, getattr(r, "card_channel", ""), r.provider)
-    elsewhere = [r for r in _elsewhere(c, run, cur, first, last) if r.sales and (not before or set(r.sales) <= set(carried))]
-    rows = _sales(c, [run, *sorted({r.run_id for r in elsewhere})] if not before else [run], a["entity_id"], cur, first, last, extra=[r.match_id for r in elsewhere] if not before else [])
+    begun = [] if before else [x.settlement for x in _settled(c, [run], cur, last).values() if x.rest and x.began >= first]  # only a part came, and no earlier proof knows its sales
+    elsewhere = [r for r in _elsewhere(c, run, cur, first, last, begun) if r.sales and (not before or set(r.sales) <= set(carried))]
+    runs = [run, *sorted({r.run_id for r in elsewhere})] if not before else [run]
+    rows = _sales(c, runs, a["entity_id"], cur, first, last, extra=[r.match_id for r in elsewhere] if not before else [], more=begun and _behind(c, runs, begun))
     here, others = [r for r in rows if owner(r) == a["id"]], []
     alone, met = [], set()
     if before:  # what was open is followed by its own number, whatever the new run says about its account

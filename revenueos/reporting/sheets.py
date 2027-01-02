@@ -65,7 +65,7 @@ class Book:
         font = '<sz val="11"/>{}<name val="Calibri"/><family val="2"/>'
         put = lambda name, body: self.zip.writestr(name, TOP + body)
         put("xl/styles.xml", f'<styleSheet {MAIN}>' + (f'<numFmts count="{len(looks)}">{formats}</numFmts>' if looks else "") + f'<fonts count="3"><font>{font.format("")}</font><font><b/>{font.format("")}</font><font><b/>{font.format("<color rgb=\"FFFFFFFF\"/>")}</font></fonts>'
-            '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF10233F"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+            '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0D0B0A"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
             f'<cellXfs count="{len(self.styles)}">{"".join(cell(*k) for k in self.styles)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>')
         put("xl/workbook.xml", f'<workbook {MAIN} xmlns:r="{LINK}"><sheets>' + "".join(f'<sheet name={quoteattr(n)} sheetId="{i}" r:id="rId{i}"/>' for i, n in zip(ids, self.names)) + "</sheets></workbook>")
         rels = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>'

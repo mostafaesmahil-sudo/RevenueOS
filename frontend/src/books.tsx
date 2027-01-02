@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { type Row, count, fromMills, localTime, mills, post, query, useLoad } from "./api";
 import { t } from "./i18n";
+import { Statement } from "./statement";
 import { Act, Amount, Empty, Facts, Form, From, Note, Page, Pages, Said, Table, Tabs, Tag, Wait, Window, go, useCompany, useMay, useMe } from "./ui";
 
 const FORMATS: [string, string][] = [["csv", "Any system (CSV)"], ["netsuite", "NetSuite"], ["sap", "SAP"], ["odoo", "Odoo"], ["oracle", "Oracle Fusion"]];
@@ -16,16 +17,16 @@ export function Books({ part, id, q }: { part?: string; id?: string; q: Record<s
   const at = part ?? "accounts", c = useOne(q);
   if (at === "accounts" && id) return <OneCheck id={id} />;
   if (at === "bank" && id) return <OneBank id={id} q={q} />;
-  return <Page title={t("Accounting")} lead={t(at === "accounts" ? "Each kind of sale has its account in the ledger. Its balance must be exactly the sales whose money has not arrived yet." : at === "bank" ? "The bank account in the ledger against the bank statement, line by line." : "What must be finished before a month closes. A second person approves it, and then nothing new enters that month.")}>
-    <Tabs at={`books/${at}`} items={[["books/accounts", t("Sales accounts")], ["books/bank", t("Bank accounts")], ["books/month", t("Month end")]]} />
+  return <Page title={t("Accounting")} lead={t(at === "accounts" ? "Each kind of sale has its account in the ledger. Its balance must be exactly the sales whose money has not arrived yet." : at === "statement" ? "What was open on the first day, what was sold, what was collected, and what is open on the last day. Transaction by transaction." : at === "bank" ? "The bank account in the ledger against the bank statement, line by line." : "What must be finished before a month closes. A second person approves it, and then nothing new enters that month.")}>
+    <Tabs at={`books/${at}`} items={[["books/statement", t("Sales statement")], ["books/accounts", t("Sales accounts")], ["books/bank", t("Bank accounts")], ["books/month", t("Month end")]]} />
     {!c.all ? <Wait error={c.error} /> : !c.one ? <Empty>{t("An administrator must first add a company in Setup.")}</Empty> : <>
       {c.all.length > 1 && <div className="line"><label className="small"><span>{t("Company")}</span><select value={c.one.id} onChange={(e) => go(`books/${at}${query({ company: e.target.value })}`)}>{c.all.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label></div>}
-      {at === "accounts" && <Accounts key={c.one.id} e={c.one} />}{at === "bank" && <Banks key={c.one.id} e={c.one} />}{at === "month" && <Month key={c.one.id} e={c.one} q={q} />}</>}
+      {at === "accounts" && <Accounts key={c.one.id} e={c.one} />}{at === "bank" && <Banks key={c.one.id} e={c.one} />}{at === "statement" && <Statement key={c.one.id} e={c.one} q={q} />}{at === "month" && <Month key={c.one.id} e={c.one} q={q} />}</>}
   </Page>;
 }
 
 const NoLedger = () => <Empty>{t("No accounts yet. An administrator adds them in Setup, then a preparer adds the ledger file exported from your accounting system.")} <a href="#/setup/lists">{t("Setup")}</a></Empty>;
-function usePeriod(e: Row) {
+export function usePeriod(e: Row) {
   const runs = useLoad<Row[]>("runs"), last = runs.data?.find((r) => r.entity_id === e.id);
   return last ? month(last.date_to) : undefined;
 }

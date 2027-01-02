@@ -10,7 +10,7 @@ import psycopg
 from sqlalchemy import text
 
 from revenueos import backup, local_server, setup
-from revenueos.books import close as closing, service as books
+from revenueos.books import close as closing, service as books, statement
 from revenueos.core import config
 from revenueos.core.db import connect, work
 from revenueos.imports import service as imports
@@ -126,6 +126,10 @@ def read(t, n, urls, run, person, s):
     took(s, "the overview", lambda: reporting.overview(e, person))
     took(s, "the dashboard", lambda: reporting.dashboard(e, person, run))
     took(s, "the month's list", lambda: closing.month(e, person, r["entity_id"], date(2026, 3, 1)))
+    span = date(2026, 3, 1), date(2026, 3, 31)
+    x = took(s, "the sales statement", lambda: statement.page(e, person, str(r["entity_id"]), *span))["totals"]
+    assert x["sales"] + x["refunds"] - x["collected"] == x["closing"] and x["count"] >= n
+    took(s, "the sales statement in Excel", lambda: statement.workbook(e, person, str(r["entity_id"]), *span, t / "s.xlsx"))
     took(s, "the Excel report", lambda: excel.write(e, person, run, t / "r.xlsx"))
     with work(owner) as c:
         size = c.execute(text("select pg_database_size(current_database())")).scalar() // 10**6

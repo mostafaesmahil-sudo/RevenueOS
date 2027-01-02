@@ -184,7 +184,7 @@ def test_the_excel_writer(tmp_path, monkeypatch):
     assert [r[0].value for r in got] == [*words[:5], "bell "] and all(r[0].data_type in ("s", "inlineStr") for r in got)
     assert [D(str(r[1].value)) for r in got] == [D("-1234567.05") * (i + 1) for i in range(6)] and [r[1].number_format for r in got[:3]] == ["#,##0.00", "#,##0.000", "#,##0"]
     assert got[0][2].value.date() == date(2026, 2, 28) and got[5][3].value == 700000000005 and got[0][4].value is None and got[0][5].value is True
-    assert got[1][0].font.bold and not got[0][0].font.bold and book.worksheets[1]["A1"].fill.fgColor.rgb == "FF10233F" and book.worksheets[1].freeze_panes == "A2"
+    assert got[1][0].font.bold and not got[0][0].font.bold and book.worksheets[1]["A1"].fill.fgColor.rgb == "FF0D0B0A" and book.worksheets[1].freeze_panes == "A2"
 
 
 @pytest.mark.parametrize("company, branches, least", [("Sample Coffee Shops", 6, 10), ("Sample Fashion", 3, 2)])

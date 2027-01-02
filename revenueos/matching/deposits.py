@@ -222,7 +222,7 @@ class Line:
 
 
 class Deposits:
-    def __init__(self, G, B, limits, out, as_of):
+    def __init__(self, G, B, limits, out, as_of, late=None):
         strip = lambda s: frozenset(x.upper().lstrip("0") for x in s)
         for g in G:
             g.terminals, g.batches, g.merchants = strip(g.terminals), strip(g.batches), strip(g.merchants)
@@ -231,6 +231,7 @@ class Deposits:
         words = frozenset().union(*(g.says for g in G))
         begin = starts(known[1])
         self.lines = [Line(b, known, words, begin) for b in B]
+        self.known, self.words, self.late = known, words, late
         self.used, self.done, self.linked = set(), {}, {}   # bank lines used; settlement -> amount received; id -> (finding, class)
         self.edges = set()                                  # days on which the provider also paid sales that its file does not hold
         self.left = {}                                      # bank line -> amount still open after a part was used
@@ -425,7 +426,7 @@ class Deposits:
             c = sorted(((-p, abs((x.b.date - g.due).days)), n) for n, g in enumerate(self.G) if g.id not in self.done and g.entity == x.b.entity and g.currency == x.b.currency and -self.L.bank_before <= (x.b.date - g.due).days <= self.L.quoted_after and (p := x.proof(g)) > 0)
             if c and (len(c) == 1 or c[0][0] < c[1][0]):
                 mine[c[0][1]].append(x)
-        more = []
+        more, parts = [], []
         for n, xs in sorted(mine.items()):
             g = self.G[n]
             for day in sorted({x.day for x in xs}) if len({x.day for x in xs}) > 1 else ():  # lines that write their own day are not mixed with another day
@@ -446,10 +447,7 @@ class Deposits:
             elif 0 < got < g.net and all(x.b.minor > 0 for x in xs):
                 gap = g.net - got
                 self.book(g, xs, "R5", "partial", True, f"{said}. They pay {money(got, cur)} of {money(g.net, cur)}.", minor=got)
-                if gap * 100 <= g.net * self.L.short_percent:
-                    self.linked[g.id] = (self.out.find(3, "short", f"{g.label} was paid {money(gap, cur)} short"), UNRESOLVED)
-                else:
-                    self.linked[g.id] = (self.out.find(3, "part", f"{money(gap, cur)} of {g.label} is outstanding"), None)
+                parts.append((g, gap))
             elif got > g.net > 0 and all(x.b.minor > 0 for x in xs):
                 over = got - g.net
                 last = max(xs, key=lambda x: (x.b.minor, str(x.b.id)))
@@ -460,11 +458,63 @@ class Deposits:
                     m.difference = 0
                     self.left[last.b.id] = over
                     more.append((g, last.b, over))
+        self.much_later(parts)
+        for g, gap in parts:
+            if self.done[g.id] == g.net:
+                continue
+            if gap * 100 <= g.net * self.L.short_percent:
+                self.linked[g.id] = (self.out.find(3, "short", f"{g.label} was paid {money(gap, g.currency)} short"), UNRESOLVED)
+            else:
+                self.linked[g.id] = (self.out.find(3, "part", f"{money(gap, g.currency)} of {g.label} is outstanding"), None)
         due = Counter(g.due for g in self.G if g.cut)
         some = Counter(g.due for g, *_ in more if g.cut)
         self.edges = {d for d, n in some.items() if n >= 3 and 2 * n >= due[d]}  # one payment too large is a difference; most payments of the first or the last day too large means that the file starts or stops in the middle of them
         for g, b, over in more:
             self.linked[b.id] = (self.out.find(3, "card_file_ends", f"{b.label} also pays {money(over, g.currency)} for sales of days that the card file does not hold"), NO_FILE) if g.cut and g.due in self.edges else (self.out.find(3, "over", f"{g.label} was paid {money(over, g.currency)} too much"), UNRESOLVED)
+
+    def much_later(self, parts):
+        """Money that came after the usual days, however late. Only when the bank line quotes the batch number, the amount is exactly what is missing, and nothing else fits."""
+        waiting = [(g, gap, []) for g, gap in parts] + [(g, None, []) for g in self.open_groups() if g.net > 0 and g.batches]
+        waiting = [w for w in waiting if w[0].batches]
+        free = [x for x in self.lines if x.b.id not in self.used and x.b.minor > 0]
+        old, more = self.late.find([g for g, *_ in waiting], free, self.known, self.L) if self.late else ([], [])
+        before = [set(), {b for g, *_ in old for b in g.batches}, set()]
+        sides = [(waiting, [*free, *(Line(b, self.known, self.words, starts(self.known[1])) for b in more)]), (old, [Line(x.b, before, (), starts(before[1])) for x in free if not x.b.margin] if old else [])]
+        busy = {x.b.id for x in free for g in self.G if g.batches & x.batches and g.entity == x.b.entity and g.currency == x.b.currency and -self.L.bank_before <= (x.b.date - g.due).days <= self.L.quoted_after}  # it quotes a deposit of its own days
+        fits, times = [], Counter()
+        for deposits, lines in sides:
+            by = defaultdict(list)
+            for x in lines:
+                for b in x.batches if x.b.id not in busy else ():
+                    by[b].append(x)
+            for g, gap, had in deposits:
+                xs = list({x.b.id: x for b in sorted(g.batches) for x in by.get(b, ()) if x.b.currency == g.currency and x.b.entity == g.entity and (x.b.date - g.due).days > self.L.quoted_after and x.proof(g) > 0}.values())
+                if not xs:
+                    continue
+                here = []
+                for part, want in [("net", gap)] if gap is not None else [(p, w) for p, w, _ in self.targets(g, True)]:
+                    here += [(g, part, [x], had) for x in xs if x.b.minor == want]
+                    if len(xs) > 1 and sum(x.b.minor for x in xs) == want:
+                        here.append((g, part, xs, had))
+                fits += here
+                times.update([("g", g.id)] * len(here))
+                times.update(("x", x.b.id) for f in here for x in f[2])
+        for g, part, xs, had in fits:
+            if times["g", g.id] > 1 or any(times["x", x.b.id] > 1 for x in xs) or any(b.id in self.used for b, _ in had or ()):
+                continue  # two answers, or an earlier part is for something else now: a person decides
+            days, cur = (max(x.b.date for x in xs) - g.due).days, g.currency
+            m = next((m for m in self.out.matches if m.step == 3 and m.left[0][0] == g.id), None) if self.done.get(g.id) else None
+            right = [*(m.right if m else [(b.id, "", a) for b, a in had]), *((x.b.id, "", x.b.minor) for x in xs)]
+            why = f"{'The bank line quotes' if len(right) == 1 else f'{len(right)} bank lines quote'} the number of {g.label}, and {'it equals' if len(right) == 1 else 'together they equal'} it: {money(getattr(g, part), cur)}. " + (f"The last {money(sum(x.b.minor for x in xs), cur)} came" if len(right) > len(xs) else "It came") + f" {days} days after the due date."
+            if m:
+                self.out.matches.remove(m)
+            self.out.matches.append(Match(3, "R5", "one to many" if len(right) > 1 else "one to one", [(g.id, part, getattr(g, part))], right, True, why, 0, days))
+            self.used.update(i for i, *_ in right)
+            self.done[g.id] = getattr(g, part)
+            if self.late:
+                here = {x.b.id for x in self.lines}
+                self.late.B += [b for b in (*(b for b, _ in had), *(x.b for x in xs)) if b.id not in here]
+                self.late.G += [g] if any(g is o for o, *_ in old) else []
 
     def amounts_only(self):
         """Several days in one credit, or one day in several credits, with no number to prove it. Only ever a suggestion."""
@@ -547,6 +597,6 @@ class Deposits:
             self.out.open.append(Open(3, "bank", b.id, self.left.get(b.id, b.minor), cls, f))
 
 
-def match_deposits(G, B, limits, out, as_of=None):
-    Deposits(sorted(G, key=lambda g: (g.due, len(str(g.id)), str(g.id))), sorted(B, key=lambda b: (b.date, str(b.id).zfill(20))), limits, out, as_of).run()
+def match_deposits(G, B, limits, out, as_of=None, late=None):
+    Deposits(sorted(G, key=lambda g: (g.due, len(str(g.id)), str(g.id))), sorted(B, key=lambda b: (b.date, str(b.id).zfill(20))), limits, out, as_of, late).run()
     return out

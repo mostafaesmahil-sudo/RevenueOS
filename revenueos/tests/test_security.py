@@ -54,6 +54,7 @@ WANT = {
     ("POST", "/api/month"): ("decision.propose", {"entity_id": NO, "month": "2026-03-01", "kind": "close"}), ("POST", "/api/month/{ask}/decide"): ("decision.approve", {"approved": True}),
     ("POST", "/api/ai-mode"): ("user.manage", {"mode": "off"}), ("GET", "/api/runs/{run}/ai-sheet"): "report.read", ("POST", "/api/runs/{run}/ask"): ("report.read", {"question": "why?", "address": "http://127.0.0.1:9/v1", "model": "m"}), ("GET", "/api/month-requests"): "recon.read",
     ("GET", "/api/runs/{run}/dashboard.xlsx"): "report.read", ("GET", "/api/runs/{run}/open.xlsx"): "report.read",
+    ("GET", "/api/statement"): "recon.read", ("GET", "/api/statement.xlsx"): "report.read",
     ("GET", "/api/storage"): "user.manage", ("POST", "/api/lists/{name}/{item}"): ("reference.write", {"active": False}),
 }
 PUBLIC = {"/api/health", "/api/start", "/api/sign-in", "/api/sign-out", "/api/demo-sign-in"}
@@ -84,7 +85,7 @@ def test_every_action_for_every_role(site, org):
             need, body = need if isinstance(need, tuple) else (need, {})
             p = p.replace("{name}", "branches")
             url = re.sub(r"\{(case|record|settlement)\}", "999999999", re.sub(r"\{(?!case|record|settlement)\w+\}", NO, p))
-            url += "?quality=accepted" if p.endswith("/rows") else f"?source={NO}" if p.startswith("/api/imports") and m == "POST" else f"?run={NO}" if p.startswith("/api/compare") else "?case=999999999" if p == "/api/evidence" else ""
+            url += "?quality=accepted" if p.endswith("/rows") else f"?entity={NO}&date_from=2026-03-01&date_to=2026-03-31" if p.startswith("/api/statement") else f"?source={NO}" if p.startswith("/api/imports") and m == "POST" else f"?run={NO}" if p.startswith("/api/compare") else "?case=999999999" if p == "/api/evidence" else ""
             h = {"Content-Type": "application/octet-stream" if p in UPLOADS else "application/json", "X-File-Name": "a.csv"}
             code = c.request(m, url, content=b"a,b" if p in UPLOADS else json.dumps(body), headers=h).status_code
             may = need in ROLES[role]

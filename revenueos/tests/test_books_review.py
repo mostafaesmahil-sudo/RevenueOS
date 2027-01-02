@@ -5,10 +5,11 @@ from decimal import Decimal as D
 from types import SimpleNamespace as NS
 import pytest
 from sqlalchemy import text
-from revenueos.books import close, journal, service as books
+from revenueos.books import close, journal, service as books, statement
 from revenueos.books.service import CannotRun, NotPossible
 from revenueos.books.prove import prove
 from revenueos.core.db import work
+from revenueos.exceptions import service as exceptions
 from revenueos.imports import service as imports
 from revenueos.matching import service as matching
 from revenueos.reference import service as reference
@@ -58,13 +59,78 @@ def test_a_deposit_that_came_in_part_or_before_fees(app_db, org, tmp_path, money
     bring(app_db, org, g.src, write(tmp_path / "g2.csv", LEDGER, [d(7), "1200", "c", "", -said["1200"], "J3", "Card deposit"]))
     t = books.check_account(app_db, org.preparer, g.clear, A, Z, left)["totals"]
     assert t["proved"] and D(t["closing"]["expected"]) == (377 if money == 600 else 0)
-    if money == 600:  # the rest comes in April and the account is empty again
+    if money == 600:  # the rest comes in April, 27 days late, with the number of the batch
         april = date(2026, 4, 1), date(2026, 4, 30)
         bring(app_db, org, org.bank, write(tmp_path / "b2.csv", BANK, [d(2, 4), "POS BATCH 4401", 377, 0, 982]))
         bring(app_db, org, g.src, write(tmp_path / "g3.csv", LEDGER, [d(2, 4), "1200", "c", "", 377, "J4", "Card deposit"]))
         matching.run(app_db, org.preparer, org.entity, *april)
         t = books.check_account(app_db, org.preparer, g.clear, *april, 0)["totals"]
-        assert t["proved"] and D(t["closing"]["expected"]) == 0, t
+        assert t["proved"] and D(t["closing"]["expected"]) == 0 and D(t["collected"]["system"]) == 377, t
+
+
+def short(app_db, org, tmp, sold=d(31)):
+    """977 was due for a sale of 1,000, and 600 came on 2 April. Sold in March, or on the day before the money."""
+    g = gl(app_db, org)
+    bring(app_db, org, org.source, write(tmp / "p.csv", POS, [sold, 1000, "700001", "Branch"]))
+    bring(app_db, org, org.card, write(tmp / "c.csv", CARD, [sold, d(1, 4), 1000, 20, 3, 977, "700001", "4401"]))
+    bring(app_db, org, org.bank, write(tmp / "b.csv", BANK, [d(1), "CASH", 5, 0, 5]))
+    bring(app_db, org, g.src, write(tmp / "g.csv", LEDGER, [sold, "1200", "c", 1000, "", "J2", "Sales"]))
+    return g
+
+
+def prove_it(app_db, org, g, span, balance, run=True):
+    if run:
+        matching.run(app_db, org.preparer, org.entity, *span)
+    t = books.check_account(app_db, org.preparer, g.clear, *span, balance)["totals"]
+    return t["proved"], *(D(x) for x in (t["opening"]["expected"], t["collected"]["system"], t["collected"]["net"], t["closing"]["expected"]))
+
+
+APRIL = date(2026, 4, 1), date(2026, 4, 30)
+
+
+def test_the_rest_of_a_short_deposit_is_not_collected_before_it_comes(app_db, org, tmp_path):
+    """March has 600 of 977. In April nothing comes, and then the rest. It was once called collected as soon as April was matched."""
+    g = gl(app_db, org)
+    bring(app_db, org, org.source, write(tmp_path / "p.csv", POS, [d(24), 1000, "700001", "Branch"], [d(3, 4), 50, "700002", "Branch"]))
+    bring(app_db, org, org.card, write(tmp_path / "c.csv", CARD, [d(24), d(25), 1000, 20, 3, 977, "700001", "4401"]))
+    bring(app_db, org, org.bank, write(tmp_path / "b.csv", BANK, [d(1), "CASH", 5, 0, 5], [d(26), "POS BATCH 4401", 600, 0, 605]))
+    bring(app_db, org, g.src, write(tmp_path / "g.csv", LEDGER, [d(24), "1200", "c", 1000, "", "J2", "Sales"], [d(26), "1200", "c", "", 623, "J3", "Card deposit"], [d(3, 4), "1200", "c", 50, "", "J4", "Sales"]))
+    assert prove_it(app_db, org, g, (A, Z), 377) == (True, 0, 623, 600, 377)
+    assert prove_it(app_db, org, g, APRIL, 427) == (True, 377, 0, 0, 427)
+    assert statement.page(app_db, org.auditor, org.entity, *APRIL)["totals"]["closing"] == 427  # the two pages say the same
+    bring(app_db, org, org.bank, write(tmp_path / "b2.csv", BANK, [d(2, 4), "POS BATCH 4401", 377, 0, 982]))
+    bring(app_db, org, g.src, write(tmp_path / "g3.csv", LEDGER, [d(2, 4), "1200", "c", "", 377, "J5", "Card deposit"]))
+    assert prove_it(app_db, org, g, APRIL, 50) == (True, 377, 377, 377, 50)
+
+
+@pytest.mark.parametrize("prior", [True, False])
+def test_a_part_that_comes_in_the_next_month(app_db, org, tmp_path, prior):
+    """The sale is of March and the part comes in April, with a proof of March before it and without one."""
+    g = short(app_db, org, tmp_path)
+    if prior:
+        assert prove_it(app_db, org, g, (A, Z), 1000) == (True, 0, 0, 0, 1000)
+    bring(app_db, org, org.bank, write(tmp_path / "b2.csv", BANK, [d(2, 4), "POS BATCH 4401", 600, 0, 605]))
+    bring(app_db, org, g.src, write(tmp_path / "g2.csv", LEDGER, [d(2, 4), "1200", "c", "", 623, "J3", "Card deposit"]))
+    assert prove_it(app_db, org, g, APRIL, 377) == (True, 1000, 623, 600, 377)
+    bring(app_db, org, org.bank, write(tmp_path / "b3.csv", BANK, [d(6, 4), "POS BATCH 4401", 377, 0, 982]))
+    bring(app_db, org, g.src, write(tmp_path / "g3.csv", LEDGER, [d(6, 4), "1200", "c", "", 377, "J4", "Card deposit"]))
+    assert prove_it(app_db, org, g, APRIL, 0) == (True, 1000, 1000, 977, 0)
+
+
+def test_the_rest_that_two_people_accepted_as_a_loss_is_not_open(app_db, org, tmp_path):
+    """The loss is known in March. The run of April must know it too, although the deposit is not one of its own."""
+    g = gl(app_db, org)
+    bring(app_db, org, org.source, write(tmp_path / "p.csv", POS, [d(24), 1000, "700001", "Branch"], [d(3, 4), 50, "700002", "Branch"]))
+    bring(app_db, org, org.card, write(tmp_path / "c.csv", CARD, [d(24), d(25), 1000, 20, 3, 977, "700001", "4401"]))
+    bring(app_db, org, org.bank, write(tmp_path / "b.csv", BANK, [d(1), "CASH", 5, 0, 5], [d(26), "POS BATCH 4401", 600, 0, 605]))
+    bring(app_db, org, g.src, write(tmp_path / "g.csv", LEDGER, [d(24), "1200", "c", 1000, "", "J2", "Sales"], [d(26), "1200", "c", "", 623, "J3", "Card deposit"], [d(3, 4), "1200", "c", 50, "", "J4", "Sales"]))
+    r = matching.run(app_db, org.preparer, org.entity, A, Z, as_of=date(2026, 4, 20))
+    assert prove_it(app_db, org, g, (A, Z), 377, run=False)[0]
+    s, = {x["settlement_id"] for x in matching.open_items(app_db, org.auditor, r["id"]) if x["settlement_id"]}
+    i = exceptions.propose(app_db, org.preparer, r["id"], "write_off", 3, [], [s], "The provider will not pay it")["id"]
+    assert prove_it(app_db, org, g, APRIL, 427) == (True, 377, 0, 0, 427)  # one person is not enough
+    exceptions.decide(app_db, org.reviewer, i, True)
+    assert prove_it(app_db, org, g, APRIL, 50)[4] == 50
 
 
 def prove_all(app_db, org, w, start=A):

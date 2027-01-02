@@ -18,15 +18,30 @@ from ..fees import calc, service as fees
 from ..identity.permissions import need_second_person
 from ..settlement import fx
 from . import deposits as dp
+from .late import Late
 from .model import Item, Limits, Result, money
 from .sales import match_sales
 
-ENGINE = "7"
+ENGINE = "8"
 BANK_MARGIN, FILE_MARGIN, PAGE = 15, 45, 200
 
 
 class CannotRun(ValueError):
     pass
+
+
+def _records(c, where, v, margin=lambda day: True):
+    """[(record, side)], in the order of their numbers."""
+    q = text(f"""select t.id, t.side, t.kind, t.txn_date, t.txn_time, t.posting_date, t.currency, t.places, t.amount, t.reference, t.auth_code, t.terminal_code, t.batch_code, t.merchant_code, t.scheme, t.channel, t.card_category, coalesce(t.branch_id, z.branch_id) as branch_id, t.description, t.provider_id, t.bank_account_id, m.family,
+          f.amount as fee, v.amount as vat
+        from txn t left join payment_method m on m.id = t.method_id left join terminal z on z.id = t.terminal_id left join txn_component f on f.txn_id = t.id and f.kind = 'fee' left join txn_component v on v.txn_id = t.id and v.kind = 'vat_on_fee'
+        where {where} order by t.id""")
+    for r in c.execute(q, v).mappings():
+        n = lambda a: int(a.scaleb(r["places"])) if a else 0
+        name = {"pos": "POS ", "provider": "Card ", "bank": "Bank line "}[r["side"]]
+        x = Item(r["id"], name + (r["reference"] if r["reference"] and r["side"] != "bank" else f"#{r['id']}"), r["txn_date"], n(r["amount"]), r["currency"], r["kind"], r["txn_time"], r["reference"], r["auth_code"], r["terminal_code"], r["batch_code"], r["merchant_code"], r["scheme"], r["posting_date"],
+                 n(r["fee"]), n(r["vat"]), provider=str(r["provider_id"]) if r["provider_id"] else None, text=r["description"], fee_known=r["fee"] is not None, vat_known=r["vat"] is not None, category=r["card_category"], branch=str(r["branch_id"] or ""), card=r["family"] in ("card", "wallet") if r["family"] else r["scheme"] not in NOT_CARD, margin=margin(r["txn_date"]), account=str(r["bank_account_id"]) if r["bank_account_id"] else None, channel=r["channel"])
+        yield x, r["side"]
 
 
 def _load(c, entity, first, last, files=None):
@@ -36,17 +51,9 @@ def _load(c, entity, first, last, files=None):
     files: only the records of these files, as an earlier run saw them, whatever arrived or was taken back since."""
     P, V, B = [], [], []
     seen = "not t.void and not exists (select 1 from txn r where r.org_id = t.org_id and r.replaces_id = t.id)" if files is None else "exists (select 1 from txn_source l join source_row w on w.id = l.source_row_id where l.txn_id = t.id and w.batch_id = any(cast(:files as uuid[])))"
-    q = text(f"""select t.id, t.side, t.kind, t.txn_date, t.txn_time, t.posting_date, t.currency, t.places, t.amount, t.reference, t.auth_code, t.terminal_code, t.batch_code, t.merchant_code, t.scheme, t.channel, t.card_category, coalesce(t.branch_id, z.branch_id) as branch_id, t.description, t.provider_id, t.bank_account_id, m.family,
-          f.amount as fee, v.amount as vat
-        from txn t left join payment_method m on m.id = t.method_id left join terminal z on z.id = t.terminal_id left join txn_component f on f.txn_id = t.id and f.kind = 'fee' left join txn_component v on v.txn_id = t.id and v.kind = 'vat_on_fee'
-        where t.entity_id = :e and (t.side = 'provider' and t.posting_date between cast(:a as date) - :near and cast(:b as date) + :near or t.txn_date between case t.side when 'provider' then cast(:a as date) - :far - :near else cast(:a as date) - :far end and case t.side when 'provider' then cast(:b as date) + :far else cast(:b as date) + :near end)
-          and {seen} order by t.id""")
-    for r in c.execute(q, {"e": entity, "a": first, "b": last, "near": BANK_MARGIN, "far": FILE_MARGIN, "files": files}).mappings():
-        n = lambda a: int(a.scaleb(r["places"])) if a else 0
-        name = {"pos": "POS ", "provider": "Card ", "bank": "Bank line "}[r["side"]]
-        x = Item(r["id"], name + (r["reference"] if r["reference"] and r["side"] != "bank" else f"#{r['id']}"), r["txn_date"], n(r["amount"]), r["currency"], r["kind"], r["txn_time"], r["reference"], r["auth_code"], r["terminal_code"], r["batch_code"], r["merchant_code"], r["scheme"], r["posting_date"],
-                 n(r["fee"]), n(r["vat"]), provider=str(r["provider_id"]) if r["provider_id"] else None, text=r["description"], fee_known=r["fee"] is not None, vat_known=r["vat"] is not None, category=r["card_category"], branch=str(r["branch_id"] or ""), card=r["family"] in ("card", "wallet") if r["family"] else r["scheme"] not in NOT_CARD, margin=not first <= r["txn_date"] <= last, account=str(r["bank_account_id"]) if r["bank_account_id"] else None, channel=r["channel"])
-        {"pos": P, "provider": V, "bank": B}[r["side"]].append(x)
+    for x, side in _records(c, f"""t.entity_id = :e and (t.side = 'provider' and t.posting_date between cast(:a as date) - :near and cast(:b as date) + :near or t.txn_date between case t.side when 'provider' then cast(:a as date) - :far - :near else cast(:a as date) - :far end and case t.side when 'provider' then cast(:b as date) + :far else cast(:b as date) + :near end)
+          and {seen}""", {"e": entity, "a": first, "b": last, "near": BANK_MARGIN, "far": FILE_MARGIN, "files": files}, lambda d: not first <= d <= last):
+        {"pos": P, "provider": V, "bank": B}[side].append(x)
     return P, V, B
 
 
@@ -219,9 +226,11 @@ def _solve(c, entity, first, last, as_of, limits, old=None):
     end = as_of or max((b.date for b in B), default=last)
     account = {u["provider"]: {r["account"] for r in u["params"].get("routes") or [u["params"]]} for u in used if u["status"] == "approved" and u["params"].get("account")}
     monthly, lines = calc.service_fees(B, contracts, out, account, (first, last))
-    dp.match_deposits(*decide.by_hand(3, G, lines, made, out), limits, out, end)
+    saved = old and (old["decided"].get("late") or {"lines": [], "deposits": []})
+    late = Late(c, lambda where, v: [x for x, _ in _records(c, where, v)], entity, last + timedelta(days=BANK_MARGIN), first - timedelta(days=FILE_MARGIN), len(G) + 1, made, saved)
+    dp.match_deposits(*decide.by_hand(3, G, lines, made, out), limits, out, end, late)
     paid = fx.pay_in_other_currency(G, lines, rates, made, limits, out)
-    index = {x.id: x for x in (*P, *V, *B, *G)}
+    index = {x.id: x for x in (*P, *V, *B, *G, *late.B, *late.G)}
     decide.accept_losses(out, index, made)
     settled = {i: (g.id, g.label) for g in G if not g.margin for i in g.members}
     outside = {v.id for v in V if v.margin}
@@ -229,8 +238,15 @@ def _solve(c, entity, first, last, as_of, limits, old=None):
     checks += monthly
     found = problems.problems(out, checks, paid, index, first)
     files = {n: [str(min(x.date for x in xs)), str(max(x.date for x in xs))] for n, xs in (("pos", P), ("provider", V), ("bank", B)) if xs}  # how far each file reaches
-    decided = {"files": files, "decisions": [d.id for d in made], "rates": [r.id for r in rates]}
+    decided = {"files": files, "decisions": [d.id for d in made], "rates": [r.id for r in rates], **({"late": n} if (n := late.note()) else {})}
+    B, G = B + late.B, G + late.G
     return P, V, B, G, used, out, end, checks, paid, found, decided, [{"id": k.id, "provider": k.provider, "version": k.version} for k in contracts]
+
+
+def _looked(decided):
+    """The records outside the period that were looked at for late money."""
+    n = decided.get("late") or {"lines": [], "deposits": []}
+    return [*n["lines"], *(i for d in n["deposits"] for i in (*d["members"], *(x[0] for x in d["lines"])))]
 
 
 def run(engine, person, entity, first, last, as_of=None, limits=None):
@@ -266,7 +282,7 @@ def _run(engine, person, entity, first, last, as_of, limits):
         if c.execute(text("select 1 from generate_series(date_trunc('month', cast(:a as date)), cast(:b as date), interval '1 month') m where period_is_closed(cast(:o as uuid), cast(:e as uuid), cast(m as date)) limit 1"), {"o": person.org_id, "e": entity, "a": first, "b": last}).first():
             raise CannotRun("This period holds a closed month. Choose days after it, or two people can open the month again first")
         P, V, B, G, rules, out, end, checks, paid, found, decided, contracts = _solve(c, entity, first, last, as_of, limits)
-        ids = [x.id for x in (*P, *V, *B)]
+        ids = [x.id for x in (*P, *V, *B)] + _looked(decided)
         inputs = [{"import": str(r[0]), "file": r[1], "sha256": r[2]} for r in c.execute(text("select distinct b.id, b.file_name, b.sha256 from txn_source l join source_row s on s.id = l.source_row_id join import_batch b on b.id = s.batch_id where l.txn_id = any(:i) order by b.sha256, b.id"), {"i": ids})]
         saved = asdict(limits)
         run_id = c.execute(text("""insert into recon_run(org_id, entity_id, date_from, date_to, as_of, engine, limits, inputs, rules, contracts, decided, input_print, created_by) values (:o, :e, :a, :b, :z, :v, cast(:l as jsonb), cast(:i as jsonb), cast(:r as jsonb), cast(:c as jsonb), cast(:d as jsonb), :p, :u) returning id"""),

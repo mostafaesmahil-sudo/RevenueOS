@@ -21,7 +21,7 @@ from starlette.staticfiles import StaticFiles
 from .. import __version__, assistant
 from ..audit import tables as history
 from ..audit.tables import audit_log
-from ..books import close as closing, journal, service as books
+from ..books import close as closing, journal, service as books, statement
 from ..core import config, keys
 from ..core.db import check_role, connect, work
 from ..exceptions import service as exceptions
@@ -1029,6 +1029,14 @@ def create(engine=None, secure_cookie=False, demo=None, hosts=None):
     @app.get("/api/account-checks")
     def all_checks(entity: UUID | None = None, p=Depends(me)):
         return books.checks(engine, p, entity and str(entity))
+
+    @app.get("/api/statement")
+    def sales_statement(entity: UUID, date_from: date, date_to: date, currency: Find = None, show: Literal["all", "open", "collected", "before"] = "all", find: Find = None, channel: Find = None, after: int = Query(0, ge=0), p=Depends(me)):
+        return found(statement.page(engine, p, str(entity), date_from, date_to, currency or None, show, find or None, channel or None, after))
+
+    @app.get("/api/statement.xlsx")
+    def sales_statement_file(entity: UUID, date_from: date, date_to: date, channel: Find = None, p=Depends(me)):
+        return workbook(lambda path: statement.workbook(engine, p, str(entity), date_from, date_to, path, channel or None))
 
     @app.get("/api/account-checks/{check}")
     def one_check(check: UUID, p=Depends(me)):

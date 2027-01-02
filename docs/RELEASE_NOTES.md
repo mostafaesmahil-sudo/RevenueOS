@@ -1,5 +1,27 @@
 # RevenueOS: Release Notes
 
+## 1.9.0 (1 January 2027)
+
+**The sales statement: opening balance, sales, collected, closing balance, transaction by transaction.** It is in **Accounting, Sales statement**, and in Excel with live sums. A sale of December that the bank paid in January is in the closing balance of December and leaves it in January. One matching rule changes, for late money (see below). No saved result changes, and the database stays as it is.
+
+- The closing balance of a period is always the opening balance of the next one.
+- The money received in the bank stands beside the collected sales, with the fees and the VAT between them.
+- A table by month of sale shows how much of each month came in this period.
+- The page says how many sales are left out because their days were never matched, and how much only waits for an answer.
+- **Corrected in the sales accounts: the missing rest of a deposit is open until it arrives.** When only a part of a deposit came, the proof of the next month counted the rest as collected as soon as that month was matched. Now it stays in the balance. Proofs saved before keep their figures. If a part of a deposit was ever missing at the end of a month, prove the months after it again.
+- **Late money is joined to its deposit, however late it is.** After a month or a year, the whole deposit or only its rest, in one line or in several. Three things must be true: the bank line quotes the batch number, the amount is exactly what is missing, and nothing else fits. If one of them is not true, both stay open and a person decides. A batch number that is used again belongs to the newer deposit.
+- The late money is found from both sides: run the month of the sale again, or run the month in which the money came. It is counted once.
+- The entry proposed for the bank stays right when the parts of one deposit are in two months. The first part carries the fees, and a later part only closes the rest of the sales account.
+- Saved runs keep their results. This is matching engine 8: run a month again to use it.
+
+## 1.8.0 (1 January 2027)
+
+**A new look.** Every page opens on a black band with its title, and the work is on light paper. Orange marks the main button, the links and the open page. No figure, rule or file format changes, and the database stays as it is.
+
+- **Red now means money that may never arrive.** It was orange, which is now the colour of the program itself. Green still means arrived, and blue means suggested.
+- The heading row of the Excel reports is black instead of dark blue.
+- For developers: two library numbers in `frontend/package-lock.json` were wrong in 1.7.0 and are correct again.
+
 ## 1.7.0 (1 January 2027)
 
 **The program no longer says "final" or "proved" when another answer is possible.** An audit before release found nine faults. Each one is corrected and has a test that stays. The database does not change.
